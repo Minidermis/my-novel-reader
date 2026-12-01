@@ -2557,7 +2557,15 @@
 
     function factoryReset() {
       if (confirm("คุณแน่ใจหรือไม่ว่าต้องการล้างข้อมูลทั้งหมด? ข้อมูลนิยายและสถิติทั้งหมดบนอุปกรณ์นี้จะสูญหายอย่างถาวร!")) {
-        localStorage.clear();
+        // Remove only this app's keys: on GitHub Pages every site of the same account shares
+        // one origin (user.github.io), so localStorage.clear() would wipe other sites' data too.
+        try {
+          Object.keys(localStorage)
+            .filter(k => k.startsWith('pnr_'))
+            .forEach(k => localStorage.removeItem(k));
+        } catch (e) {
+          console.error("Failed to clear app data:", e);
+        }
         NOVELS = [];
         PIN_SETTING = { enabled: false };
         saveToLocalStorage();
