@@ -7,7 +7,7 @@
   <!-- Tailwind CSS CDN for modern styled components -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Lucide Icons for clean icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&family=Charm:wght@400;700&family=Niramit:wght@300;400;500;600;700&family=Mali:wght@300;400;500;600;700&family=Pridi:wght@300;400;500;600;700&family=Chonburi&family=Bai+Jamjuree:wght@300;400;500;600;700&display=swap');
     
@@ -647,6 +647,7 @@
             </h3>
             
             <p class="text-xs" style="color: var(--text-muted)">หากคุณเปิดใช้งานระบบนี้ ทุกครั้งที่เข้าแอปพลิเคชันมาจะจำเป็นต้องป้อนรหัสผ่าน 4 หลัก ป้องกันไม่ให้ผู้อื่นในมือถือมาเปิดอ่านนิยายของคุณโดยไม่ได้รับอนุญาต</p>
+            <p class="text-[11px]" style="color: var(--text-muted)">หมายเหตุ: รหัส PIN ถูกเก็บแบบเข้ารหัสทางเดียว (hash) แต่เนื้อหานิยายในเบราว์เซอร์ไม่ได้เข้ารหัส ระบบนี้จึงกันการเปิดดูทั่วไปได้ แต่ไม่ได้กันผู้ที่เข้าถึงเครื่องและเครื่องมือนักพัฒนาของเบราว์เซอร์ได้</p>
 
             <div class="space-y-3 pt-2">
               <div class="flex items-center justify-between">
@@ -657,7 +658,7 @@
               <div id="pin-setting-inputs" class="space-y-2 hidden">
                 <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--text-muted)">กรอกรหัส PIN ใหม่ 4 หลัก</label>
                 <div class="flex gap-2">
-                  <input type="password" id="new-pin-1" maxlength="4" placeholder="เช่น 1234" class="w-32 px-3 py-1.5 border rounded-lg text-center font-bold tracking-widest bg-transparent" style="border-color: var(--border-color)">
+                  <input type="password" id="new-pin-1" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="เช่น 1234" class="w-32 px-3 py-1.5 border rounded-lg text-center font-bold tracking-widest bg-transparent" style="border-color: var(--border-color)">
                   <button onclick="saveNewPin()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition">บันทึก PIN</button>
                 </div>
               </div>
@@ -858,8 +859,7 @@
     // --- DATABASE STATE ---
     let NOVELS = [];
     let PIN_SETTING = {
-      enabled: false,
-      pin: "0000"
+      enabled: false
     };
     let ACTIVE_PIN_ATTEMPT = "";
     let ACTIVE_NOVEL_INDEX = null;
@@ -941,6 +941,7 @@
         const storedPin = localStorage.getItem('pnr_pin_setting');
         if (storedPin) {
           PIN_SETTING = JSON.parse(storedPin);
+          migratePinIfNeeded();
         }
 
         const storedSettings = localStorage.getItem('pnr_reading_settings');
@@ -954,15 +955,49 @@
       }
     }
 
+    let storageWarningShown = false;
+
+    // Returns true when everything was written. On failure (usually the ~5MB quota) the user is
+    // told once, until a later save succeeds again.
     function saveToLocalStorage() {
+      clearTimeout(pendingProgressSave);
+      pendingProgressSave = null;
       try {
         localStorage.setItem('pnr_novels', JSON.stringify(NOVELS));
         localStorage.setItem('pnr_pin_setting', JSON.stringify(PIN_SETTING));
         localStorage.setItem('pnr_reading_settings', JSON.stringify(READING_SETTINGS));
+        storageWarningShown = false;
+        return true;
       } catch (e) {
         console.error("Failed to save to Local Storage:", e);
+        if (!storageWarningShown) {
+          storageWarningShown = true;
+          const isQuota = e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014);
+          alert(isQuota
+            ? "⚠️ บันทึกข้อมูลไม่สำเร็จ: พื้นที่เก็บข้อมูลของเบราว์เซอร์เต็มแล้ว\n\nข้อมูลล่าสุดจะหายเมื่อปิดหรือรีเฟรชหน้านี้ กรุณากด 'ดาวน์โหลดไฟล์สำรองข้อมูล (.json)' ในหน้าตั้งค่าทันที แล้วลบนิยายบางเรื่องเพื่อคืนพื้นที่"
+            : "⚠️ บันทึกข้อมูลไม่สำเร็จ: เบราว์เซอร์ไม่อนุญาตให้เก็บข้อมูล (เช่น โหมดไม่ระบุตัวตน)\n\nข้อมูลจะหายเมื่อปิดหน้านี้ กรุณาดาวน์โหลดไฟล์สำรองข้อมูลไว้");
+        }
+        return false;
       }
     }
+
+    // Reading progress changes on every scroll event: keep it in memory and write it to storage
+    // only after scrolling settles (or when the page is hidden/closed).
+    let pendingProgressSave = null;
+    function scheduleProgressSave() {
+      if (pendingProgressSave) return;
+      pendingProgressSave = setTimeout(() => {
+        pendingProgressSave = null;
+        saveToLocalStorage();
+      }, 1000);
+    }
+    function flushProgressSave() {
+      if (pendingProgressSave) saveToLocalStorage();
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushProgressSave();
+    });
+    window.addEventListener('pagehide', flushProgressSave);
 
     // --- NAVIGATION SYSTEM ---
     function navigateTo(viewId) {
@@ -1022,7 +1057,8 @@
         if (ACTIVE_PIN_ATTEMPT.length === 4) {
           // Verify PIN
           setTimeout(() => {
-            if (ACTIVE_PIN_ATTEMPT === PIN_SETTING.pin) {
+            verifyPin(ACTIVE_PIN_ATTEMPT).then(ok => {
+            if (ok) {
               hidePinScreen();
             } else {
               // Failed attempt
@@ -1030,8 +1066,52 @@
               ACTIVE_PIN_ATTEMPT = "";
               updatePinDots();
             }
+            });
           }, 200);
         }
+      }
+    }
+
+    // --- PIN STORAGE ---
+    // The PIN is stored as a salted SHA-256 hash (pinHash + pinSalt) instead of plain text.
+    // NOTE: this only hides the PIN itself; novels in localStorage are not encrypted, so the lock
+    // keeps out casual viewers, not someone with devtools access to this browser.
+    const DEFAULT_PIN = "0000";
+    const canHashPin = !!(window.crypto && window.crypto.subtle && window.TextEncoder);
+
+    async function hashPin(pin, salt) {
+      const data = new TextEncoder().encode(`${salt}:${pin}`);
+      const digest = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function setPin(pin) {
+      if (canHashPin) {
+        const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+        const salt = Array.from(saltBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+        PIN_SETTING.pinSalt = salt;
+        PIN_SETTING.pinHash = await hashPin(pin, salt);
+        delete PIN_SETTING.pin;
+      } else {
+        // No WebCrypto (e.g. page served over plain http): fall back to the old plain format
+        PIN_SETTING.pin = pin;
+        delete PIN_SETTING.pinHash;
+        delete PIN_SETTING.pinSalt;
+      }
+    }
+
+    async function verifyPin(attempt) {
+      if (PIN_SETTING.pinHash && PIN_SETTING.pinSalt && canHashPin) {
+        return (await hashPin(attempt, PIN_SETTING.pinSalt)) === PIN_SETTING.pinHash;
+      }
+      return attempt === (PIN_SETTING.pin || DEFAULT_PIN);
+    }
+
+    // Convert a PIN saved in the old plain-text format into the hashed format
+    async function migratePinIfNeeded() {
+      if (canHashPin && PIN_SETTING && PIN_SETTING.pin && !PIN_SETTING.pinHash) {
+        await setPin(String(PIN_SETTING.pin));
+        saveToLocalStorage();
       }
     }
 
@@ -1076,7 +1156,12 @@
       emptyState.classList.add('hidden');
 
       // Populate history card if available
-      const lastReadNovel = NOVELS.find(n => n.lastReadChapter !== undefined);
+      // Most recently read novel (by lastReadAt); novels never opened have no lastReadAt
+      const lastReadNovel = NOVELS.reduce((best, n) => {
+        const t = Number(n.lastReadAt) || 0;
+        if (!t) return best;
+        return (!best || t > (Number(best.lastReadAt) || 0)) ? n : best;
+      }, null);
       if (lastReadNovel && lastReadNovel.chapters && lastReadNovel.chapters[lastReadNovel.lastReadChapter]) {
         document.getElementById('reading-history-container').classList.remove('hidden');
         document.getElementById('history-title').innerText = lastReadNovel.title;
@@ -1131,7 +1216,7 @@
 
           <div class="p-4 flex-grow flex flex-col justify-between space-y-4">
             <p class="text-xs line-clamp-2" style="color: var(--text-muted)">
-              ${novel.description || 'ไม่มีคำอธิบายหรือคำโปรยสำหรับนิยายเรื่องนี้'}
+              ${escapeHtml(novel.description || 'ไม่มีคำอธิบายหรือคำโปรยสำหรับนิยายเรื่องนี้')}
             </p>
 
             <div class="grid grid-cols-2 gap-2 text-center border-t border-b py-2 text-xs" style="border-color: var(--border-color)">
@@ -1430,7 +1515,7 @@
         });
       });
 
-      saveToLocalStorage();
+      const saved = saveToLocalStorage();
       renderManageChaptersList();
 
       // Reset add-chapter fields
@@ -1439,7 +1524,9 @@
       const previewContainer = document.getElementById('new-chap-preview-container');
       if (previewContainer) previewContainer.classList.add('hidden');
 
-      if (chapters.length === 1) {
+      if (!saved) {
+        // saveToLocalStorage already warned the user; don't claim success
+      } else if (chapters.length === 1) {
         showToast(`เพิ่ม "${chapters[0].title}" ต่อท้ายสำเร็จแล้ว!`);
       } else {
         showToast(`เพิ่มตอนใหม่รวดเดียว ${chapters.length} ตอนต่อท้ายสำเร็จแล้ว!`);
@@ -1486,7 +1573,23 @@
     function deleteChapter(cIndex) {
       const chapter = NOVELS[ACTIVE_NOVEL_INDEX].chapters[cIndex];
       if (confirm(`คุณต้องการลบตอน "${chapter.title}" ใช่หรือไม่? ไม่สามารถเรียกคืนได้`)) {
-        NOVELS[ACTIVE_NOVEL_INDEX].chapters.splice(cIndex, 1);
+        const novel = NOVELS[ACTIVE_NOVEL_INDEX];
+        novel.chapters.splice(cIndex, 1);
+
+        // Bookmarks and last-read position store chapter indexes: shift them past the deleted one
+        if (Array.isArray(novel.bookmarks)) {
+          novel.bookmarks = novel.bookmarks
+            .filter(b => b !== cIndex)
+            .map(b => (b > cIndex ? b - 1 : b));
+        }
+        const lastRead = Number(novel.lastReadChapter) || 0;
+        if (lastRead === cIndex) {
+          novel.lastReadChapter = Math.min(cIndex, Math.max(0, novel.chapters.length - 1));
+          novel.lastReadProgress = 0;
+        } else if (lastRead > cIndex) {
+          novel.lastReadChapter = lastRead - 1;
+        }
+
         saveToLocalStorage();
         renderManageChaptersList();
         closeChapterEditorBox();
@@ -1767,7 +1870,7 @@
       }
       TEMP_IMPORTED_NOVELS = null;
 
-      saveToLocalStorage();
+      const saved = saveToLocalStorage();
 
       // Reset Form fields
       document.getElementById('import-title').value = "";
@@ -1780,7 +1883,7 @@
 
       // Navigate back & Refresh
       navigateTo('dashboard');
-      showToast(extraCount > 0
+      if (saved) showToast(extraCount > 0
         ? `นำเข้านิยาย ${extraCount + 1} เรื่องเรียบร้อยแล้ว!`
         : `นำเข้านิยาย "${title}" เรียบร้อยแล้ว!`);
     }
@@ -1801,14 +1904,23 @@
         ACTIVE_CHAPTER_INDEX = 0;
       }
 
+      // Resuming the chapter the reader stopped in: restore the saved scroll position
+      const resumeProgress = (ACTIVE_CHAPTER_INDEX === (Number(novel.lastReadChapter) || 0))
+        ? (Number(novel.lastReadProgress) || 0)
+        : 0;
+
       navigateTo('reader');
 
       // Apply Reader values
       document.getElementById('reader-novel-title').innerText = novel.title;
-      renderActiveChapter();
+      renderActiveChapter(resumeProgress);
     }
 
-    function renderActiveChapter() {
+    // True while we programmatically restore a scroll position, so the scroll events it causes
+    // don't overwrite the saved progress.
+    let isRestoringScroll = false;
+
+    function renderActiveChapter(resumeProgress = 0) {
       const novel = NOVELS[ACTIVE_NOVEL_INDEX];
       const chapter = novel.chapters[ACTIVE_CHAPTER_INDEX];
 
@@ -1869,14 +1981,27 @@
       setReaderHeaderVisibility(true);
 
       // Set reading progress bar
-      document.getElementById('reading-progress-bar').style.width = "0%";
+      const startProgress = Math.min(100, Math.max(0, resumeProgress || 0));
+      document.getElementById('reading-progress-bar').style.width = `${startProgress}%`;
 
       // Save novel's progress state
       novel.lastReadChapter = ACTIVE_CHAPTER_INDEX;
-      novel.lastReadProgress = 0;
+      novel.lastReadProgress = startProgress;
+      novel.lastReadAt = Date.now();
       saveToLocalStorage();
 
       renderTOC();
+
+      if (startProgress > 0) {
+        isRestoringScroll = true;
+        // Wait for layout of the freshly rendered paragraphs before scrolling
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const max = document.documentElement.scrollHeight - window.innerHeight;
+          window.scrollTo(0, Math.round(max * startProgress / 100));
+          lastScrollTop = window.scrollY;
+          setTimeout(() => { isRestoringScroll = false; }, 150);
+        }));
+      }
     }
 
     function navigateChapter(direction) {
@@ -2219,9 +2344,9 @@
         document.getElementById('reading-progress-bar').style.width = `${progressPercent}%`;
 
         const novel = NOVELS[ACTIVE_NOVEL_INDEX];
-        if (novel) {
+        if (novel && !isRestoringScroll) {
           novel.lastReadProgress = progressPercent;
-          saveToLocalStorage();
+          scheduleProgressSave();
         }
       }
 
@@ -2301,16 +2426,17 @@
       showToast(PIN_SETTING.enabled ? "เปิดระบบรหัสผ่านสำเร็จ" : "ปิดระบบรหัสผ่านแล้ว");
     }
 
-    function saveNewPin() {
+    async function saveNewPin() {
       const input = document.getElementById('new-pin-1');
       const newPin = input.value.trim();
 
-      if (newPin.length < 4 || isNaN(newPin)) {
-        alert("กรุณากรอกรหัส PIN เป็นตัวเลข 4 หลัก");
+      // Must be exactly 4 digits: the lock-screen keypad can only type 0-9
+      if (!/^\d{4}$/.test(newPin)) {
+        alert("กรุณากรอกรหัส PIN เป็นตัวเลข 0-9 จำนวน 4 หลัก");
         return;
       }
 
-      PIN_SETTING.pin = newPin;
+      await setPin(newPin);
       PIN_SETTING.enabled = true;
       saveToLocalStorage();
       
@@ -2344,6 +2470,7 @@
         lastReadChapter: Number(inc.lastReadChapter) || 0,
         lastReadProgress: Number(inc.lastReadProgress) || 0,
         bookmarks: Array.isArray(inc.bookmarks) ? inc.bookmarks : [],
+        lastReadAt: Number(inc.lastReadAt) || 0,
         chapters: inc.chapters.map(normalizeChapter).map((ch, idx) => ({
           title: ch.title || `ตอนที่ ${idx + 1}`,
           content: ch.content
@@ -2408,14 +2535,15 @@
               NOVELS = list.map(normalizeImportedNovel);
               if (imported.pinSetting) {
                 PIN_SETTING = imported.pinSetting;
+                migratePinIfNeeded();
               }
             } else {
               mergeImportedNovels(list);
             }
-            saveToLocalStorage();
+            const saved = saveToLocalStorage();
             renderDashboard();
             navigateTo('dashboard');
-            showToast("นำเข้าข้อมูลนิยายจากไฟล์สำรองสำเร็จ!");
+            if (saved) showToast("นำเข้าข้อมูลนิยายจากไฟล์สำรองสำเร็จ!");
           } else {
             alert("รูปแบบไฟล์ไม่ถูกต้อง หรือไม่พบนิยายในไฟล์");
           }
@@ -2431,7 +2559,7 @@
       if (confirm("คุณแน่ใจหรือไม่ว่าต้องการล้างข้อมูลทั้งหมด? ข้อมูลนิยายและสถิติทั้งหมดบนอุปกรณ์นี้จะสูญหายอย่างถาวร!")) {
         localStorage.clear();
         NOVELS = [];
-        PIN_SETTING = { enabled: false, pin: "0000" };
+        PIN_SETTING = { enabled: false };
         saveToLocalStorage();
         navigateTo('dashboard');
         showToast("รีเซ็ตระบบกลับสู่สถานะเริ่มต้นแล้ว");
@@ -2439,15 +2567,19 @@
     }
 
     // --- COMMON UTILS ---
+    let toastTimer = null;
+
     function showToast(message) {
       const toast = document.getElementById('toast');
       const toastText = document.getElementById('toast-text');
-      
+
       toastText.innerText = message;
       toast.classList.remove('opacity-0', 'pointer-events-none');
       toast.classList.add('opacity-100');
 
-      setTimeout(() => {
+      // Restart the timer so an older toast's timeout can't hide this message early
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
         toast.classList.remove('opacity-100');
         toast.classList.add('opacity-0', 'pointer-events-none');
       }, 2500);
