@@ -523,6 +523,16 @@
               </div>
             </div>
 
+            <!-- Line Height -->
+            <div class="space-y-2">
+              <label class="block text-[10px] font-bold uppercase tracking-wider" style="color: var(--text-muted)">ระยะห่างระหว่างบรรทัด</label>
+              <div class="flex items-center justify-between gap-2">
+                <button onclick="adjustLineHeight(-0.1)" class="px-3 py-1.5 rounded-lg border text-xs font-semibold flex-1 text-center" style="background-color: var(--bg-app); border-color: var(--border-color)" title="ลดระยะบรรทัด">ชิดขึ้น</button>
+                <span id="current-line-height-label" class="text-sm font-bold">1.6</span>
+                <button onclick="adjustLineHeight(0.1)" class="px-3 py-1.5 rounded-lg border text-xs font-semibold flex-1 text-center" style="background-color: var(--bg-app); border-color: var(--border-color)" title="เพิ่มระยะบรรทัด">ห่างขึ้น</button>
+              </div>
+            </div>
+
             <!-- Font Family Selector -->
             <div class="space-y-2">
               <label class="block text-[10px] font-bold uppercase tracking-wider" style="color: var(--text-muted)">รูปแบบตัวอักษร</label>
@@ -894,8 +904,27 @@
       fontFamily: "sarabun", // one of READER_FONT_KEYS
       theme: "light",     // "light", "sepia", "dark", "midnight"
       width: "medium",    // "narrow", "medium", "wide"
-      textAlign: "left"   // "left", "center", "right", "justify"
+      textAlign: "left",  // "left", "center", "right", "justify"
+      lineHeight: 1.6     // 1.2 - 2.6 (unitless multiple of font size)
     };
+    const LINE_HEIGHT_MIN = 1.2;
+    const LINE_HEIGHT_MAX = 2.6;
+    const LINE_HEIGHT_DEFAULT = 1.6;
+
+    function getLineHeight() {
+      const v = Number(READING_SETTINGS.lineHeight);
+      if (!Number.isFinite(v)) return LINE_HEIGHT_DEFAULT;
+      return Math.min(LINE_HEIGHT_MAX, Math.max(LINE_HEIGHT_MIN, v));
+    }
+
+    // Switch only the theme-* class on <body>; other classes (e.g. in-reader-view, which removes
+    // the reading card's padding on mobile) must be kept.
+    function setBodyTheme(themeName) {
+      [...document.body.classList]
+        .filter(c => c.startsWith('theme-'))
+        .forEach(c => document.body.classList.remove(c));
+      document.body.classList.add(`theme-${themeName}`);
+    }
 
     // Reader fonts (stored by name in READING_SETTINGS.fontFamily, never by index)
     const READER_FONT_KEYS = ["sarabun", "notosansthai", "notoserifthai", "pridi", "mali", "system",
@@ -988,7 +1017,7 @@
             localStorage.setItem('pnr_reading_settings', JSON.stringify(READING_SETTINGS));
           }
           // Apply active theme immediately
-          document.body.className = `theme-${READING_SETTINGS.theme}`;
+          setBodyTheme(READING_SETTINGS.theme);
         }
       } catch (e) {
         console.error("Local Storage is disabled or failed to parse:", e);
@@ -1982,7 +2011,7 @@
         const trimmed = pText.trim();
         if (trimmed) {
           const p = document.createElement('p');
-          p.className = "indent-8 mb-4 tracking-wide leading-relaxed";
+          p.className = "indent-8 mb-4 tracking-wide";
           p.innerText = trimmed;
           paragraphsDiv.appendChild(p);
         }
@@ -2097,6 +2126,13 @@
       saveToLocalStorage();
     }
 
+    function adjustLineHeight(amount) {
+      const next = Math.round((getLineHeight() + amount) * 10) / 10;
+      READING_SETTINGS.lineHeight = Math.min(LINE_HEIGHT_MAX, Math.max(LINE_HEIGHT_MIN, next));
+      applyReadingSettings();
+      saveToLocalStorage();
+    }
+
     function changeReaderFont(fontType) {
       READING_SETTINGS.fontFamily = normalizeReaderFont(fontType);
       applyReadingSettings();
@@ -2118,7 +2154,7 @@
 
     function switchTheme(themeName) {
       READING_SETTINGS.theme = themeName;
-      document.body.className = `theme-${themeName}`;
+      setBodyTheme(themeName);
       
       applyReadingSettings();
       saveToLocalStorage();
@@ -2130,6 +2166,13 @@
       // Set Font size
       viewport.style.fontSize = `${READING_SETTINGS.fontSize}px`;
       document.getElementById('current-font-size-label').innerText = `${READING_SETTINGS.fontSize}px`;
+
+      // Line height (paragraphs inherit it from #reader-paragraphs)
+      const lineHeight = getLineHeight();
+      const parasEl = document.getElementById('reader-paragraphs');
+      if (parasEl) parasEl.style.lineHeight = String(lineHeight);
+      const lhLabel = document.getElementById('current-line-height-label');
+      if (lhLabel) lhLabel.innerText = lineHeight.toFixed(1);
 
       // Set Font family
       viewport.style.fontFamily = `var(--font-novel-${READING_SETTINGS.fontFamily})`;
