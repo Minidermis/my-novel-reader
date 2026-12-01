@@ -918,14 +918,7 @@
 
       // Add scroll listener to track reading progress in Reader view
       document.getElementById('reader-content-viewport').addEventListener('scroll', trackReadingScrollProgress);
-      window.addEventListener('scroll', () => {
-        const readerView = document.getElementById('view-reader');
-        if (readerView && !readerView.classList.contains('hidden')) {
-          const currentScroll = window.scrollY || document.documentElement.scrollTop;
-          const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-          handleSmartScroll(currentScroll, maxScroll);
-        }
-      });
+      window.addEventListener('scroll', trackReadingScrollProgress);
       setupReaderTapToggle();
     });
 
@@ -1131,8 +1124,8 @@
               Private Storage
             </span>
             <div class="mt-auto">
-              <span class="text-xs font-semibold opacity-90">${novel.author || 'ไม่ระบุนามปากกา'}</span>
-              <h3 class="font-bold text-lg leading-tight line-clamp-1">${novel.title}</h3>
+              <span class="text-xs font-semibold opacity-90">${escapeHtml(novel.author || 'ไม่ระบุนามปากกา')}</span>
+              <h3 class="font-bold text-lg leading-tight line-clamp-1">${escapeHtml(novel.title)}</h3>
             </div>
           </div>
 
@@ -1188,6 +1181,45 @@
       return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     }
 
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // Coerce an imported chapter into { title: string, content: string }
+    function normalizeChapter(ch) {
+      const c = (ch && typeof ch === 'object') ? ch : {};
+      return {
+        title: String(c.title ?? "").trim(),
+        content: String(c.content ?? "")
+      };
+    }
+
+    // Is this array a plain list of chapter objects (rather than novels)?
+    function isChapterArray(arr) {
+      return Array.isArray(arr) && arr.length > 0 && arr.every(x => x && typeof x === 'object' && !Array.isArray(x.chapters) && x.content !== undefined);
+    }
+
+    // Shared chapter-heading detector for text splitting
+    function makeChapterHeadingMatcher(splitMode) {
+      if (splitMode === 'auto') {
+        // "บทที่ 3", "ตอนที่ ๕", "Chapter 12" anywhere after; bare "ตอน/บท + number" only when
+        // the line ends there or continues with a separator (avoids prose like "ตอน 8 โมงเช้า")
+        const re = /^\s*(?:(?:บทที่|ตอนที่|chapter)\s*[\d๐-๙]+|(?:ตอน|บท)\s*[\d๐-๙]+\s*(?:$|[:：.\-–—]))/i;
+        return (line) => re.test(line);
+      }
+      if (splitMode === '---') {
+        return (line) => line.trim() === '---';
+      }
+      const escaped = splitMode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`^\\s*${escaped}\\s*[\\d๐-๙]`, 'i');
+      return (line) => re.test(line);
+    }
+
     // --- MANAGE NOVEL AND CHAPTERS ---
     function openNovelManager(event, index) {
       if (event) event.stopPropagation();
@@ -1228,7 +1260,7 @@
         item.className = "p-3 flex items-center justify-between text-xs hover:bg-black/5 transition";
         item.innerHTML = `
           <div class="flex flex-col space-y-0.5">
-            <span class="font-bold text-sm text-gray-800 dark:text-gray-200">${ch.title}</span>
+            <span class="font-bold text-sm text-gray-800 dark:text-gray-200">${escapeHtml(ch.title)}</span>
             <span class="text-[10px]" style="color: var(--text-muted)">${formatNumber(ch.content.length)} ตัวอักษร</span>
           </div>
           <div class="flex items-center gap-1">
@@ -1283,7 +1315,7 @@
           const parsed = JSON.parse(rawContent);
           let extracted = [];
           if (Array.isArray(parsed)) {
-            if (parsed.length > 0 && parsed[0] && parsed[0].content !== undefined) {
+            if (isChapterArray(parsed)) {
               extracted = parsed;
             } else {
               parsed.forEach(n => {
@@ -1301,9 +1333,9 @@
           }
 
           if (extracted.length > 0) {
-            return extracted.map((ch, idx) => ({
-              title: (ch.title && ch.title.trim()) ? ch.title.trim() : (manualTitle || `ตอนที่ ${existingCount + idx + 1}`),
-              content: ch.content || ""
+            return extracted.map(normalizeChapter).map((ch, idx) => ({
+              title: ch.title || ((idx === 0 && manualTitle) ? manualTitle : `ตอนที่ ${existingCount + idx + 1}`),
+              content: ch.content
             })).filter(ch => ch.content.trim() !== "");
           }
         } catch (err) {
@@ -1317,15 +1349,7 @@
       let currentTitle = manualTitle || null;
       let currentParagraphs = [];
 
-      const matchesKeyword = (line) => {
-        if (splitMode === 'auto') {
-          return /^\s*(?:บทที่|ตอนที่|Chapter|ตอน|บท)\s*[\d๑๒๓๔๕๖๗๘๙๐]+/i.test(line);
-        } else if (splitMode === '---') {
-          return line.trim() === '---';
-        } else {
-          return line.toLowerCase().includes(splitMode.toLowerCase());
-        }
-      };
+      const matchesKeyword = makeChapterHeadingMatcher(splitMode);
 
       lines.forEach(line => {
         const trimmed = line.trim();
@@ -1377,7 +1401,7 @@
         const row = document.createElement('div');
         row.className = "flex items-center justify-between py-1.5 px-2 gap-2";
         row.innerHTML = `
-          <span class="font-semibold truncate">${ch.title}</span>
+          <span class="font-semibold truncate">${escapeHtml(ch.title)}</span>
           <span class="whitespace-nowrap" style="color: var(--text-muted)">${formatNumber(len)} ตัวอักษร</span>
         `;
         listDiv.appendChild(row);
@@ -1517,6 +1541,8 @@
       reader.onload = function(e) {
         document.getElementById('import-raw-content').value = e.target.result || "";
         parseAndPreviewContent();
+        // Allow re-selecting the same file later
+        event.target.value = "";
       };
       reader.readAsText(file);
     }
@@ -1536,26 +1562,36 @@
         try {
           const parsed = JSON.parse(rawText);
           let list = [];
-          if (Array.isArray(parsed)) {
+          if (isChapterArray(parsed)) {
+            list = [{ chapters: parsed }];
+          } else if (Array.isArray(parsed)) {
             list = parsed.filter(n => n && Array.isArray(n.chapters));
           } else if (parsed && Array.isArray(parsed.novels)) {
             list = parsed.novels.filter(n => n && Array.isArray(n.chapters));
           } else if (parsed && Array.isArray(parsed.chapters)) {
             list = [parsed];
+          } else if (parsed && parsed.content !== undefined) {
+            list = [{ chapters: [parsed] }];
           }
+
+          // Normalize every chapter of every novel
+          list = list.map(n => ({
+            ...n,
+            chapters: n.chapters.map(normalizeChapter).map((ch, idx) => ({
+              title: ch.title || `ตอนที่ ${idx + 1}`,
+              content: ch.content
+            }))
+          }));
 
           if (list.length > 0) {
             TEMP_IMPORTED_NOVELS = list;
             const first = list[0];
-            if (first.title) document.getElementById('import-title').value = first.title;
-            if (first.author) document.getElementById('import-author').value = first.author;
-            if (first.description !== undefined) document.getElementById('import-description').value = first.description;
+            document.getElementById('import-title').value = first.title ? String(first.title) : "";
+            document.getElementById('import-author').value = first.author ? String(first.author) : "";
+            document.getElementById('import-description').value = first.description ? String(first.description) : "";
             if (first.coverColor) selectCoverColor(first.coverColor);
 
-            TEMP_PREVIEW_CHAPTERS = first.chapters.map((ch, idx) => ({
-              title: ch.title || `ตอนที่ ${idx + 1}`,
-              content: ch.content || ""
-            }));
+            TEMP_PREVIEW_CHAPTERS = first.chapters;
 
             const previewContainer = document.getElementById('parse-preview-container');
             const parsedList = document.getElementById('parsed-chapters-list');
@@ -1568,14 +1604,21 @@
             let totalWords = 0;
             parsedList.innerHTML = "";
 
-            list.forEach(n => {
-              (n.chapters || []).forEach(ch => {
-                const wordCount = (ch.content || "").length;
+            list.forEach((n, nIdx) => {
+              if (list.length > 1) {
+                const head = document.createElement('div');
+                head.className = "py-1.5 px-3 text-[11px] font-bold uppercase tracking-wider";
+                head.style.color = "var(--text-muted)";
+                head.textContent = `เรื่องที่ ${nIdx + 1}: ${n.title || 'นิยายนำเข้า'}`;
+                parsedList.appendChild(head);
+              }
+              n.chapters.forEach(ch => {
+                const wordCount = ch.content.length;
                 totalWords += wordCount;
                 const row = document.createElement('div');
                 row.className = "flex justify-between py-2 px-3 hover:bg-black hover:bg-opacity-5 transition";
                 row.innerHTML = `
-                  <span class="font-semibold">${ch.title || 'ไม่มีชื่อตอน'}</span>
+                  <span class="font-semibold">${escapeHtml(ch.title || 'ไม่มีชื่อตอน')}</span>
                   <span style="color: var(--text-muted)">${formatNumber(wordCount)} ตัวอักษร</span>
                 `;
                 parsedList.appendChild(row);
@@ -1610,15 +1653,7 @@
       let currentChapterParagraphs = [];
 
       // Auto-detect split logic
-      let matchesKeyword = (line) => {
-        if (splitMode === 'auto') {
-          return /^\s*(?:บทที่|ตอนที่|Chapter|ตอน|บท)\s*[\d๑๒๓๔๕๖๗๘๙๐]+/i.test(line);
-        } else if (splitMode === '---') {
-          return line.trim() === '---';
-        } else {
-          return line.toLowerCase().includes(splitMode.toLowerCase());
-        }
-      };
+      let matchesKeyword = makeChapterHeadingMatcher(splitMode);
 
       lines.forEach(line => {
         const trimmed = line.trim();
@@ -1668,7 +1703,7 @@
         const row = document.createElement('div');
         row.className = "flex justify-between py-2 px-3 hover:bg-black hover:bg-opacity-5 transition";
         row.innerHTML = `
-          <span class="font-semibold">${ch.title}</span>
+          <span class="font-semibold">${escapeHtml(ch.title)}</span>
           <span style="color: var(--text-muted)">${formatNumber(wordCount)} ตัวอักษร</span>
         `;
         parsedList.appendChild(row);
@@ -1710,6 +1745,28 @@
       };
 
       NOVELS.push(newNovel);
+
+      // A JSON file with several novels: the form edits the first one, the rest are added as-is
+      let extraCount = 0;
+      if (Array.isArray(TEMP_IMPORTED_NOVELS) && TEMP_IMPORTED_NOVELS.length > 1) {
+        TEMP_IMPORTED_NOVELS.slice(1).forEach((n, i) => {
+          if (!n.chapters || n.chapters.length === 0) return;
+          NOVELS.push({
+            id: 'novel_' + Date.now() + '_' + (i + 1) + '_' + Math.random().toString(36).slice(2, 6),
+            title: n.title ? String(n.title) : "นิยายนำเข้า",
+            author: n.author ? String(n.author) : "ไม่ระบุนามปากกา",
+            description: n.description ? String(n.description) : "",
+            coverColor: n.coverColor || "blue",
+            createdAt: new Date().toISOString(),
+            lastReadChapter: 0,
+            lastReadProgress: 0,
+            chapters: n.chapters
+          });
+          extraCount++;
+        });
+      }
+      TEMP_IMPORTED_NOVELS = null;
+
       saveToLocalStorage();
 
       // Reset Form fields
@@ -1723,7 +1780,9 @@
 
       // Navigate back & Refresh
       navigateTo('dashboard');
-      showToast(`นำเข้านิยาย "${title}" เรียบร้อยแล้ว!`);
+      showToast(extraCount > 0
+        ? `นำเข้านิยาย ${extraCount + 1} เรื่องเรียบร้อยแล้ว!`
+        : `นำเข้านิยาย "${title}" เรียบร้อยแล้ว!`);
     }
 
     // --- IMMERSIVE READER MAIN ENGINE ---
@@ -1805,6 +1864,9 @@
       // Scroll reader viewport to top
       const viewport = document.getElementById('reader-content-viewport');
       viewport.scrollTop = 0;
+      window.scrollTo(0, 0);
+      lastScrollTop = 0;
+      setReaderHeaderVisibility(true);
 
       // Set reading progress bar
       document.getElementById('reading-progress-bar').style.width = "0%";
@@ -2075,6 +2137,9 @@
 
       let touchStartY = 0;
       let touchStartTime = 0;
+      // Timestamp of the last touchend; the browser fires a synthetic click right after a tap,
+      // which must not toggle the header a second time.
+      let lastTouchEndAt = 0;
 
       viewport.addEventListener('touchstart', (e) => {
         if (e.touches.length === 1) {
@@ -2084,6 +2149,7 @@
       }, { passive: true });
 
       viewport.addEventListener('touchend', (e) => {
+        lastTouchEndAt = Date.now();
         const touchDuration = Date.now() - touchStartTime;
         if (touchDuration < 280 && e.changedTouches.length === 1) {
           const moveY = Math.abs(e.changedTouches[0].clientY - touchStartY);
@@ -2099,6 +2165,7 @@
       }, { passive: true });
 
       viewport.addEventListener('click', (e) => {
+        if (Date.now() - lastTouchEndAt < 800) return; // already handled by touchend
         if (!e.target.closest('button') && !e.target.closest('input') && !e.target.closest('select')) {
           const selection = window.getSelection();
           if (!selection || selection.toString().length === 0) {
@@ -2127,11 +2194,25 @@
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
     }
 
-    function trackReadingScrollProgress() {
+    // The page (window) is what actually scrolls in reader view; fall back to the viewport
+    // only if it has been made its own scroll container.
+    function getReaderScrollState() {
       const viewport = document.getElementById('reader-content-viewport');
-      const totalScrollHeight = viewport.scrollHeight - viewport.clientHeight;
-      const currentScroll = viewport.scrollTop;
-      
+      if (viewport && viewport.scrollHeight - viewport.clientHeight > 0 && viewport.scrollTop > 0) {
+        return { current: viewport.scrollTop, max: viewport.scrollHeight - viewport.clientHeight };
+      }
+      return {
+        current: window.scrollY || document.documentElement.scrollTop,
+        max: document.documentElement.scrollHeight - window.innerHeight
+      };
+    }
+
+    function trackReadingScrollProgress() {
+      const readerView = document.getElementById('view-reader');
+      if (!readerView || readerView.classList.contains('hidden')) return;
+
+      const { current: currentScroll, max: totalScrollHeight } = getReaderScrollState();
+
       if (totalScrollHeight > 0) {
         const progressPercent = Math.min(100, Math.max(0, (currentScroll / totalScrollHeight) * 100));
         
@@ -2179,7 +2260,7 @@
 
         item.innerHTML = `
           <div class="flex flex-col space-y-1">
-            <span class="text-sm line-clamp-1">${ch.title}</span>
+            <span class="text-sm line-clamp-1">${escapeHtml(ch.title)}</span>
             <span class="text-[10px] opacity-75">${formatNumber(ch.content.length)} ตัวอักษร</span>
           </div>
           ${isBookmarked ? '<i data-lucide="bookmark" class="w-4 h-4 text-amber-500 fill-amber-500"></i>' : ''}
@@ -2252,37 +2333,47 @@
       showToast("ดาวน์โหลดไฟล์สำรองข้อมูลสำเร็จ");
     }
 
+    function normalizeImportedNovel(inc) {
+      return {
+        id: inc.id || ('novel_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+        title: inc.title ? String(inc.title) : "นิยายนำเข้า",
+        author: inc.author ? String(inc.author) : "ไม่ระบุนามปากกา",
+        description: inc.description ? String(inc.description) : "",
+        coverColor: inc.coverColor || "blue",
+        createdAt: inc.createdAt || new Date().toISOString(),
+        lastReadChapter: Number(inc.lastReadChapter) || 0,
+        lastReadProgress: Number(inc.lastReadProgress) || 0,
+        bookmarks: Array.isArray(inc.bookmarks) ? inc.bookmarks : [],
+        chapters: inc.chapters.map(normalizeChapter).map((ch, idx) => ({
+          title: ch.title || `ตอนที่ ${idx + 1}`,
+          content: ch.content
+        }))
+      };
+    }
+
     function mergeImportedNovels(incomingNovels) {
-      incomingNovels.forEach(inc => {
-        if (!inc || !Array.isArray(inc.chapters)) return;
-        const existingIndex = NOVELS.findIndex(n => (inc.id && n.id === inc.id) || (inc.title && n.title === inc.title));
+      incomingNovels.forEach(rawInc => {
+        if (!rawInc || !Array.isArray(rawInc.chapters)) return;
+        const inc = normalizeImportedNovel(rawInc);
+        // Match only by id: different novels may legitimately share a title
+        const existingIndex = rawInc.id ? NOVELS.findIndex(n => n.id === rawInc.id) : -1;
         if (existingIndex !== -1) {
           const existing = NOVELS[existingIndex];
-          existing.author = inc.author || existing.author;
-          existing.description = inc.description !== undefined ? inc.description : existing.description;
-          existing.coverColor = inc.coverColor || existing.coverColor;
-          const existingTitles = new Set((existing.chapters || []).map(c => c.title));
+          if (!Array.isArray(existing.chapters)) existing.chapters = [];
+          if (rawInc.author) existing.author = inc.author;
+          if (rawInc.description !== undefined) existing.description = inc.description;
+          if (rawInc.coverColor) existing.coverColor = inc.coverColor;
+          // Append only chapters that aren't already present verbatim (same title AND content)
+          const existingKeys = new Set(existing.chapters.map(c => `${c.title}\u0000${c.content}`));
           inc.chapters.forEach(ch => {
-            if (!existingTitles.has(ch.title)) {
+            const key = `${ch.title}\u0000${ch.content}`;
+            if (!existingKeys.has(key)) {
               existing.chapters.push(ch);
-            } else {
-              const chIdx = existing.chapters.findIndex(c => c.title === ch.title);
-              if (chIdx !== -1) existing.chapters[chIdx] = ch;
+              existingKeys.add(key);
             }
           });
         } else {
-          NOVELS.push({
-            id: inc.id || ('novel_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
-            title: inc.title || "นิยายนำเข้า",
-            author: inc.author || "ไม่ระบุนามปากกา",
-            description: inc.description || "",
-            coverColor: inc.coverColor || "blue",
-            createdAt: inc.createdAt || new Date().toISOString(),
-            lastReadChapter: inc.lastReadChapter || 0,
-            lastReadProgress: inc.lastReadProgress || 0,
-            bookmarks: Array.isArray(inc.bookmarks) ? inc.bookmarks : [],
-            chapters: inc.chapters
-          });
+          NOVELS.push(inc);
         }
       });
     }
@@ -2296,19 +2387,31 @@
         try {
           const imported = JSON.parse(e.target.result);
           let list = [];
+          let isFullBackup = false;
           if (Array.isArray(imported)) {
             list = imported;
           } else if (imported && Array.isArray(imported.novels)) {
             list = imported.novels;
-            if (imported.pinSetting) {
-              PIN_SETTING = imported.pinSetting;
-            }
+            isFullBackup = true;
           } else if (imported && Array.isArray(imported.chapters)) {
             list = [imported];
           }
 
+          list = list.filter(n => n && Array.isArray(n.chapters));
+
           if (list.length > 0) {
-            mergeImportedNovels(list);
+            // A full backup file: let the user choose a true restore (replace) or a merge
+            const replace = isFullBackup && NOVELS.length > 0
+              ? confirm("ไฟล์นี้เป็นไฟล์สำรองข้อมูลทั้งหมด\n\nกด OK = กู้คืน (แทนที่นิยายทั้งหมดบนเครื่องนี้ด้วยข้อมูลในไฟล์)\nกด Cancel = รวมเข้ากับนิยายที่มีอยู่")
+              : isFullBackup;
+            if (replace) {
+              NOVELS = list.map(normalizeImportedNovel);
+              if (imported.pinSetting) {
+                PIN_SETTING = imported.pinSetting;
+              }
+            } else {
+              mergeImportedNovels(list);
+            }
             saveToLocalStorage();
             renderDashboard();
             navigateTo('dashboard');
