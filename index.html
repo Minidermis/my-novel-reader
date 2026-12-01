@@ -7,19 +7,35 @@
   <!-- Tailwind CSS CDN for modern styled components -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Lucide Icons for clean icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <!-- Reader fonts 1-5, 7-9 (Google Fonts). Garuda is self-hosted in fonts/, Cordia New is local() only. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600&family=Noto+Sans+Thai:wght@400;600&family=Noto+Serif+Thai:wght@400;600&family=Pridi:wght@400;500&family=Mali:wght@400;600&family=Taviraj:wght@400;600&family=Trirong:wght@400;600&family=Anuphan:wght@400;600&display=swap">
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&family=Charm:wght@400;700&family=Niramit:wght@300;400;500;600;700&family=Mali:wght@300;400;500;600;700&family=Pridi:wght@300;400;500;600;700&family=Chonburi&family=Bai+Jamjuree:wght@300;400;500;600;700&display=swap');
+    /* Garuda (TLWG, GPL + font exception) is self-hosted in fonts/ */
+    @font-face{font-family:"Garuda R";src:url("fonts/Garuda.ttf") format("truetype");font-weight:400;font-display:swap}
+    @font-face{font-family:"Garuda R";src:url("fonts/Garuda-Bold.ttf") format("truetype");font-weight:600 700;font-display:swap}
+
+    /* Cordia New is Microsoft-licensed: never shipped, only used if installed locally (mostly Windows).
+       It renders much smaller than other Thai fonts, so scale it up ~35%. */
+    @font-face{font-family:"Cordia R";src:local("Cordia New"),local("CordiaNew"),local("CordiaUPC");font-weight:400;size-adjust:135%}
+    @font-face{font-family:"Cordia R";src:local("Cordia New Bold"),local("CordiaNew-Bold"),local("CordiaUPC Bold");font-weight:600 700;size-adjust:135%}
     
     :root {
       --font-thai: 'Sarabun', sans-serif;
-      --font-novel-sarabun: 'Sarabun', sans-serif;
-      --font-novel-niramit: 'Niramit', sans-serif;
-      --font-novel-charm: 'Charm', serif;
-      --font-novel-pridi: 'Pridi', serif;
-      --font-novel-mali: 'Mali', cursive;
-      --font-novel-chonburi: 'Chonburi', serif;
-      --font-novel-baijamjuree: 'Bai Jamjuree', sans-serif;
+      /* Reader font set: keys must match the <option value>s in #reader-font-selector */
+      --font-novel-sarabun: "Sarabun", "Noto Sans Thai", sans-serif;
+      --font-novel-notosansthai: "Noto Sans Thai", "Sarabun", sans-serif;
+      --font-novel-notoserifthai: "Noto Serif Thai", serif;
+      --font-novel-pridi: "Pridi", "Noto Serif Thai", serif;
+      --font-novel-mali: "Mali", "Sarabun", cursive;
+      --font-novel-system: -apple-system, "Thonburi", "Sukhumvit Set", "Noto Sans Thai", sans-serif;
+      --font-novel-taviraj: "Taviraj", "Noto Serif Thai", serif;
+      --font-novel-trirong: "Trirong", "Noto Serif Thai", serif;
+      --font-novel-anuphan: "Anuphan", "Noto Sans Thai", sans-serif;
+      --font-novel-garuda: "Garuda R", "Garuda", "Sarabun", sans-serif;
+      --font-novel-cordia: "Cordia R", "Sarabun", sans-serif;
     }
 
     body {
@@ -511,13 +527,17 @@
             <div class="space-y-2">
               <label class="block text-[10px] font-bold uppercase tracking-wider" style="color: var(--text-muted)">รูปแบบตัวอักษร</label>
               <select id="reader-font-selector" onchange="changeReaderFont(this.value)" class="w-full px-3 py-2 text-sm rounded-lg border focus:ring-2 focus:ring-blue-500 focus:outline-none bg-transparent" style="border-color: var(--border-color); color: var(--text-main);">
-                <option value="sarabun">สารบัญ (Sarabun - ไม่มีหัว)</option>
-                <option value="niramit">นิรมิต (Niramit - ไม่มีหัวเรียบหรู)</option>
-                <option value="charm">ชาม (Charm - มีหัวอ่อนช้อย)</option>
-                <option value="pridi">ปรีดี (Pridi - มีหัวร่วมสมัย)</option>
-                <option value="mali">มะลิ (Mali - ลายมือตัวการ์ตูน)</option>
-                <option value="chonburi">ชลบุรี (Chonburi - สวยสะดุดตา)</option>
-                <option value="baijamjuree">ใบจามจุรี (Bai Jamjuree - โมเดิร์นมีหัว)</option>
+                <option value="sarabun">Sarabun</option>
+                <option value="notosansthai">Noto Sans Thai</option>
+                <option value="notoserifthai">Noto Serif Thai</option>
+                <option value="pridi">Pridi</option>
+                <option value="mali">Mali</option>
+                <option value="system">ฟอนต์ระบบ</option>
+                <option value="taviraj">Taviraj</option>
+                <option value="trirong">Trirong</option>
+                <option value="anuphan">Anuphan</option>
+                <option value="garuda">Garuda</option>
+                <option value="cordia">Cordia New</option>
               </select>
             </div>
 
@@ -647,6 +667,7 @@
             </h3>
             
             <p class="text-xs" style="color: var(--text-muted)">หากคุณเปิดใช้งานระบบนี้ ทุกครั้งที่เข้าแอปพลิเคชันมาจะจำเป็นต้องป้อนรหัสผ่าน 4 หลัก ป้องกันไม่ให้ผู้อื่นในมือถือมาเปิดอ่านนิยายของคุณโดยไม่ได้รับอนุญาต</p>
+            <p class="text-[11px]" style="color: var(--text-muted)">หมายเหตุ: รหัส PIN ถูกเก็บแบบเข้ารหัสทางเดียว (hash) แต่เนื้อหานิยายในเบราว์เซอร์ไม่ได้เข้ารหัส ระบบนี้จึงกันการเปิดดูทั่วไปได้ แต่ไม่ได้กันผู้ที่เข้าถึงเครื่องและเครื่องมือนักพัฒนาของเบราว์เซอร์ได้</p>
 
             <div class="space-y-3 pt-2">
               <div class="flex items-center justify-between">
@@ -657,7 +678,7 @@
               <div id="pin-setting-inputs" class="space-y-2 hidden">
                 <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--text-muted)">กรอกรหัส PIN ใหม่ 4 หลัก</label>
                 <div class="flex gap-2">
-                  <input type="password" id="new-pin-1" maxlength="4" placeholder="เช่น 1234" class="w-32 px-3 py-1.5 border rounded-lg text-center font-bold tracking-widest bg-transparent" style="border-color: var(--border-color)">
+                  <input type="password" id="new-pin-1" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="เช่น 1234" class="w-32 px-3 py-1.5 border rounded-lg text-center font-bold tracking-widest bg-transparent" style="border-color: var(--border-color)">
                   <button onclick="saveNewPin()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition">บันทึก PIN</button>
                 </div>
               </div>
@@ -858,8 +879,7 @@
     // --- DATABASE STATE ---
     let NOVELS = [];
     let PIN_SETTING = {
-      enabled: false,
-      pin: "0000"
+      enabled: false
     };
     let ACTIVE_PIN_ATTEMPT = "";
     let ACTIVE_NOVEL_INDEX = null;
@@ -871,11 +891,26 @@
     // Typography state
     let READING_SETTINGS = {
       fontSize: 18,
-      fontFamily: "sarabun", // "sarabun", "niramit", "charm", "pridi", "mali", "chonburi", "baijamjuree"
+      fontFamily: "sarabun", // one of READER_FONT_KEYS
       theme: "light",     // "light", "sepia", "dark", "midnight"
       width: "medium",    // "narrow", "medium", "wide"
       textAlign: "left"   // "left", "center", "right", "justify"
     };
+
+    // Reader fonts (stored by name in READING_SETTINGS.fontFamily, never by index)
+    const READER_FONT_KEYS = ["sarabun", "notosansthai", "notoserifthai", "pridi", "mali", "system",
+                              "taviraj", "trirong", "anuphan", "garuda", "cordia"];
+    // Fonts removed from the menu: map a reader's old choice to the closest font that still exists
+    const LEGACY_FONT_MAP = {
+      niramit: "sarabun",       // plain sans
+      baijamjuree: "anuphan",   // modern sans
+      charm: "mali",            // decorative / handwritten
+      chonburi: "pridi"         // display serif
+    };
+    function normalizeReaderFont(key) {
+      if (READER_FONT_KEYS.includes(key)) return key;
+      return LEGACY_FONT_MAP[key] || "sarabun";
+    }
 
     // --- SAMPLE DATA LOAD ---
     const SAMPLE_NOVEL = {
@@ -918,14 +953,7 @@
 
       // Add scroll listener to track reading progress in Reader view
       document.getElementById('reader-content-viewport').addEventListener('scroll', trackReadingScrollProgress);
-      window.addEventListener('scroll', () => {
-        const readerView = document.getElementById('view-reader');
-        if (readerView && !readerView.classList.contains('hidden')) {
-          const currentScroll = window.scrollY || document.documentElement.scrollTop;
-          const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-          handleSmartScroll(currentScroll, maxScroll);
-        }
-      });
+      window.addEventListener('scroll', trackReadingScrollProgress);
       setupReaderTapToggle();
     });
 
@@ -948,11 +976,17 @@
         const storedPin = localStorage.getItem('pnr_pin_setting');
         if (storedPin) {
           PIN_SETTING = JSON.parse(storedPin);
+          migratePinIfNeeded();
         }
 
         const storedSettings = localStorage.getItem('pnr_reading_settings');
         if (storedSettings) {
           READING_SETTINGS = JSON.parse(storedSettings);
+          const fontKey = normalizeReaderFont(READING_SETTINGS.fontFamily);
+          if (fontKey !== READING_SETTINGS.fontFamily) {
+            READING_SETTINGS.fontFamily = fontKey;
+            localStorage.setItem('pnr_reading_settings', JSON.stringify(READING_SETTINGS));
+          }
           // Apply active theme immediately
           document.body.className = `theme-${READING_SETTINGS.theme}`;
         }
@@ -961,15 +995,49 @@
       }
     }
 
+    let storageWarningShown = false;
+
+    // Returns true when everything was written. On failure (usually the ~5MB quota) the user is
+    // told once, until a later save succeeds again.
     function saveToLocalStorage() {
+      clearTimeout(pendingProgressSave);
+      pendingProgressSave = null;
       try {
         localStorage.setItem('pnr_novels', JSON.stringify(NOVELS));
         localStorage.setItem('pnr_pin_setting', JSON.stringify(PIN_SETTING));
         localStorage.setItem('pnr_reading_settings', JSON.stringify(READING_SETTINGS));
+        storageWarningShown = false;
+        return true;
       } catch (e) {
         console.error("Failed to save to Local Storage:", e);
+        if (!storageWarningShown) {
+          storageWarningShown = true;
+          const isQuota = e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014);
+          alert(isQuota
+            ? "⚠️ บันทึกข้อมูลไม่สำเร็จ: พื้นที่เก็บข้อมูลของเบราว์เซอร์เต็มแล้ว\n\nข้อมูลล่าสุดจะหายเมื่อปิดหรือรีเฟรชหน้านี้ กรุณากด 'ดาวน์โหลดไฟล์สำรองข้อมูล (.json)' ในหน้าตั้งค่าทันที แล้วลบนิยายบางเรื่องเพื่อคืนพื้นที่"
+            : "⚠️ บันทึกข้อมูลไม่สำเร็จ: เบราว์เซอร์ไม่อนุญาตให้เก็บข้อมูล (เช่น โหมดไม่ระบุตัวตน)\n\nข้อมูลจะหายเมื่อปิดหน้านี้ กรุณาดาวน์โหลดไฟล์สำรองข้อมูลไว้");
+        }
+        return false;
       }
     }
+
+    // Reading progress changes on every scroll event: keep it in memory and write it to storage
+    // only after scrolling settles (or when the page is hidden/closed).
+    let pendingProgressSave = null;
+    function scheduleProgressSave() {
+      if (pendingProgressSave) return;
+      pendingProgressSave = setTimeout(() => {
+        pendingProgressSave = null;
+        saveToLocalStorage();
+      }, 1000);
+    }
+    function flushProgressSave() {
+      if (pendingProgressSave) saveToLocalStorage();
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushProgressSave();
+    });
+    window.addEventListener('pagehide', flushProgressSave);
 
     // --- NAVIGATION SYSTEM ---
     function navigateTo(viewId) {
@@ -1029,7 +1097,8 @@
         if (ACTIVE_PIN_ATTEMPT.length === 4) {
           // Verify PIN
           setTimeout(() => {
-            if (ACTIVE_PIN_ATTEMPT === PIN_SETTING.pin) {
+            verifyPin(ACTIVE_PIN_ATTEMPT).then(ok => {
+            if (ok) {
               hidePinScreen();
             } else {
               // Failed attempt
@@ -1037,8 +1106,52 @@
               ACTIVE_PIN_ATTEMPT = "";
               updatePinDots();
             }
+            });
           }, 200);
         }
+      }
+    }
+
+    // --- PIN STORAGE ---
+    // The PIN is stored as a salted SHA-256 hash (pinHash + pinSalt) instead of plain text.
+    // NOTE: this only hides the PIN itself; novels in localStorage are not encrypted, so the lock
+    // keeps out casual viewers, not someone with devtools access to this browser.
+    const DEFAULT_PIN = "0000";
+    const canHashPin = !!(window.crypto && window.crypto.subtle && window.TextEncoder);
+
+    async function hashPin(pin, salt) {
+      const data = new TextEncoder().encode(`${salt}:${pin}`);
+      const digest = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function setPin(pin) {
+      if (canHashPin) {
+        const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+        const salt = Array.from(saltBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+        PIN_SETTING.pinSalt = salt;
+        PIN_SETTING.pinHash = await hashPin(pin, salt);
+        delete PIN_SETTING.pin;
+      } else {
+        // No WebCrypto (e.g. page served over plain http): fall back to the old plain format
+        PIN_SETTING.pin = pin;
+        delete PIN_SETTING.pinHash;
+        delete PIN_SETTING.pinSalt;
+      }
+    }
+
+    async function verifyPin(attempt) {
+      if (PIN_SETTING.pinHash && PIN_SETTING.pinSalt && canHashPin) {
+        return (await hashPin(attempt, PIN_SETTING.pinSalt)) === PIN_SETTING.pinHash;
+      }
+      return attempt === (PIN_SETTING.pin || DEFAULT_PIN);
+    }
+
+    // Convert a PIN saved in the old plain-text format into the hashed format
+    async function migratePinIfNeeded() {
+      if (canHashPin && PIN_SETTING && PIN_SETTING.pin && !PIN_SETTING.pinHash) {
+        await setPin(String(PIN_SETTING.pin));
+        saveToLocalStorage();
       }
     }
 
@@ -1083,7 +1196,12 @@
       emptyState.classList.add('hidden');
 
       // Populate history card if available
-      const lastReadNovel = NOVELS.find(n => n.lastReadChapter !== undefined);
+      // Most recently read novel (by lastReadAt); novels never opened have no lastReadAt
+      const lastReadNovel = NOVELS.reduce((best, n) => {
+        const t = Number(n.lastReadAt) || 0;
+        if (!t) return best;
+        return (!best || t > (Number(best.lastReadAt) || 0)) ? n : best;
+      }, null);
       if (lastReadNovel && lastReadNovel.chapters && lastReadNovel.chapters[lastReadNovel.lastReadChapter]) {
         document.getElementById('reading-history-container').classList.remove('hidden');
         document.getElementById('history-title').innerText = lastReadNovel.title;
@@ -1131,14 +1249,14 @@
               Private Storage
             </span>
             <div class="mt-auto">
-              <span class="text-xs font-semibold opacity-90">${novel.author || 'ไม่ระบุนามปากกา'}</span>
-              <h3 class="font-bold text-lg leading-tight line-clamp-1">${novel.title}</h3>
+              <span class="text-xs font-semibold opacity-90">${escapeHtml(novel.author || 'ไม่ระบุนามปากกา')}</span>
+              <h3 class="font-bold text-lg leading-tight line-clamp-1">${escapeHtml(novel.title)}</h3>
             </div>
           </div>
 
           <div class="p-4 flex-grow flex flex-col justify-between space-y-4">
             <p class="text-xs line-clamp-2" style="color: var(--text-muted)">
-              ${novel.description || 'ไม่มีคำอธิบายหรือคำโปรยสำหรับนิยายเรื่องนี้'}
+              ${escapeHtml(novel.description || 'ไม่มีคำอธิบายหรือคำโปรยสำหรับนิยายเรื่องนี้')}
             </p>
 
             <div class="grid grid-cols-2 gap-2 text-center border-t border-b py-2 text-xs" style="border-color: var(--border-color)">
@@ -1188,6 +1306,45 @@
       return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     }
 
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // Coerce an imported chapter into { title: string, content: string }
+    function normalizeChapter(ch) {
+      const c = (ch && typeof ch === 'object') ? ch : {};
+      return {
+        title: String(c.title ?? "").trim(),
+        content: String(c.content ?? "")
+      };
+    }
+
+    // Is this array a plain list of chapter objects (rather than novels)?
+    function isChapterArray(arr) {
+      return Array.isArray(arr) && arr.length > 0 && arr.every(x => x && typeof x === 'object' && !Array.isArray(x.chapters) && x.content !== undefined);
+    }
+
+    // Shared chapter-heading detector for text splitting
+    function makeChapterHeadingMatcher(splitMode) {
+      if (splitMode === 'auto') {
+        // "บทที่ 3", "ตอนที่ ๕", "Chapter 12" anywhere after; bare "ตอน/บท + number" only when
+        // the line ends there or continues with a separator (avoids prose like "ตอน 8 โมงเช้า")
+        const re = /^\s*(?:(?:บทที่|ตอนที่|chapter)\s*[\d๐-๙]+|(?:ตอน|บท)\s*[\d๐-๙]+\s*(?:$|[:：.\-–—]))/i;
+        return (line) => re.test(line);
+      }
+      if (splitMode === '---') {
+        return (line) => line.trim() === '---';
+      }
+      const escaped = splitMode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`^\\s*${escaped}\\s*[\\d๐-๙]`, 'i');
+      return (line) => re.test(line);
+    }
+
     // --- MANAGE NOVEL AND CHAPTERS ---
     function openNovelManager(event, index) {
       if (event) event.stopPropagation();
@@ -1228,7 +1385,7 @@
         item.className = "p-3 flex items-center justify-between text-xs hover:bg-black/5 transition";
         item.innerHTML = `
           <div class="flex flex-col space-y-0.5">
-            <span class="font-bold text-sm text-gray-800 dark:text-gray-200">${ch.title}</span>
+            <span class="font-bold text-sm text-gray-800 dark:text-gray-200">${escapeHtml(ch.title)}</span>
             <span class="text-[10px]" style="color: var(--text-muted)">${formatNumber(ch.content.length)} ตัวอักษร</span>
           </div>
           <div class="flex items-center gap-1">
@@ -1283,7 +1440,7 @@
           const parsed = JSON.parse(rawContent);
           let extracted = [];
           if (Array.isArray(parsed)) {
-            if (parsed.length > 0 && parsed[0] && parsed[0].content !== undefined) {
+            if (isChapterArray(parsed)) {
               extracted = parsed;
             } else {
               parsed.forEach(n => {
@@ -1301,9 +1458,9 @@
           }
 
           if (extracted.length > 0) {
-            return extracted.map((ch, idx) => ({
-              title: (ch.title && ch.title.trim()) ? ch.title.trim() : (manualTitle || `ตอนที่ ${existingCount + idx + 1}`),
-              content: ch.content || ""
+            return extracted.map(normalizeChapter).map((ch, idx) => ({
+              title: ch.title || ((idx === 0 && manualTitle) ? manualTitle : `ตอนที่ ${existingCount + idx + 1}`),
+              content: ch.content
             })).filter(ch => ch.content.trim() !== "");
           }
         } catch (err) {
@@ -1317,15 +1474,7 @@
       let currentTitle = manualTitle || null;
       let currentParagraphs = [];
 
-      const matchesKeyword = (line) => {
-        if (splitMode === 'auto') {
-          return /^\s*(?:บทที่|ตอนที่|Chapter|ตอน|บท)\s*[\d๑๒๓๔๕๖๗๘๙๐]+/i.test(line);
-        } else if (splitMode === '---') {
-          return line.trim() === '---';
-        } else {
-          return line.toLowerCase().includes(splitMode.toLowerCase());
-        }
-      };
+      const matchesKeyword = makeChapterHeadingMatcher(splitMode);
 
       lines.forEach(line => {
         const trimmed = line.trim();
@@ -1377,7 +1526,7 @@
         const row = document.createElement('div');
         row.className = "flex items-center justify-between py-1.5 px-2 gap-2";
         row.innerHTML = `
-          <span class="font-semibold truncate">${ch.title}</span>
+          <span class="font-semibold truncate">${escapeHtml(ch.title)}</span>
           <span class="whitespace-nowrap" style="color: var(--text-muted)">${formatNumber(len)} ตัวอักษร</span>
         `;
         listDiv.appendChild(row);
@@ -1406,7 +1555,7 @@
         });
       });
 
-      saveToLocalStorage();
+      const saved = saveToLocalStorage();
       renderManageChaptersList();
 
       // Reset add-chapter fields
@@ -1415,7 +1564,9 @@
       const previewContainer = document.getElementById('new-chap-preview-container');
       if (previewContainer) previewContainer.classList.add('hidden');
 
-      if (chapters.length === 1) {
+      if (!saved) {
+        // saveToLocalStorage already warned the user; don't claim success
+      } else if (chapters.length === 1) {
         showToast(`เพิ่ม "${chapters[0].title}" ต่อท้ายสำเร็จแล้ว!`);
       } else {
         showToast(`เพิ่มตอนใหม่รวดเดียว ${chapters.length} ตอนต่อท้ายสำเร็จแล้ว!`);
@@ -1462,7 +1613,23 @@
     function deleteChapter(cIndex) {
       const chapter = NOVELS[ACTIVE_NOVEL_INDEX].chapters[cIndex];
       if (confirm(`คุณต้องการลบตอน "${chapter.title}" ใช่หรือไม่? ไม่สามารถเรียกคืนได้`)) {
-        NOVELS[ACTIVE_NOVEL_INDEX].chapters.splice(cIndex, 1);
+        const novel = NOVELS[ACTIVE_NOVEL_INDEX];
+        novel.chapters.splice(cIndex, 1);
+
+        // Bookmarks and last-read position store chapter indexes: shift them past the deleted one
+        if (Array.isArray(novel.bookmarks)) {
+          novel.bookmarks = novel.bookmarks
+            .filter(b => b !== cIndex)
+            .map(b => (b > cIndex ? b - 1 : b));
+        }
+        const lastRead = Number(novel.lastReadChapter) || 0;
+        if (lastRead === cIndex) {
+          novel.lastReadChapter = Math.min(cIndex, Math.max(0, novel.chapters.length - 1));
+          novel.lastReadProgress = 0;
+        } else if (lastRead > cIndex) {
+          novel.lastReadChapter = lastRead - 1;
+        }
+
         saveToLocalStorage();
         renderManageChaptersList();
         closeChapterEditorBox();
@@ -1517,6 +1684,8 @@
       reader.onload = function(e) {
         document.getElementById('import-raw-content').value = e.target.result || "";
         parseAndPreviewContent();
+        // Allow re-selecting the same file later
+        event.target.value = "";
       };
       reader.readAsText(file);
     }
@@ -1536,26 +1705,36 @@
         try {
           const parsed = JSON.parse(rawText);
           let list = [];
-          if (Array.isArray(parsed)) {
+          if (isChapterArray(parsed)) {
+            list = [{ chapters: parsed }];
+          } else if (Array.isArray(parsed)) {
             list = parsed.filter(n => n && Array.isArray(n.chapters));
           } else if (parsed && Array.isArray(parsed.novels)) {
             list = parsed.novels.filter(n => n && Array.isArray(n.chapters));
           } else if (parsed && Array.isArray(parsed.chapters)) {
             list = [parsed];
+          } else if (parsed && parsed.content !== undefined) {
+            list = [{ chapters: [parsed] }];
           }
+
+          // Normalize every chapter of every novel
+          list = list.map(n => ({
+            ...n,
+            chapters: n.chapters.map(normalizeChapter).map((ch, idx) => ({
+              title: ch.title || `ตอนที่ ${idx + 1}`,
+              content: ch.content
+            }))
+          }));
 
           if (list.length > 0) {
             TEMP_IMPORTED_NOVELS = list;
             const first = list[0];
-            if (first.title) document.getElementById('import-title').value = first.title;
-            if (first.author) document.getElementById('import-author').value = first.author;
-            if (first.description !== undefined) document.getElementById('import-description').value = first.description;
+            document.getElementById('import-title').value = first.title ? String(first.title) : "";
+            document.getElementById('import-author').value = first.author ? String(first.author) : "";
+            document.getElementById('import-description').value = first.description ? String(first.description) : "";
             if (first.coverColor) selectCoverColor(first.coverColor);
 
-            TEMP_PREVIEW_CHAPTERS = first.chapters.map((ch, idx) => ({
-              title: ch.title || `ตอนที่ ${idx + 1}`,
-              content: ch.content || ""
-            }));
+            TEMP_PREVIEW_CHAPTERS = first.chapters;
 
             const previewContainer = document.getElementById('parse-preview-container');
             const parsedList = document.getElementById('parsed-chapters-list');
@@ -1568,14 +1747,21 @@
             let totalWords = 0;
             parsedList.innerHTML = "";
 
-            list.forEach(n => {
-              (n.chapters || []).forEach(ch => {
-                const wordCount = (ch.content || "").length;
+            list.forEach((n, nIdx) => {
+              if (list.length > 1) {
+                const head = document.createElement('div');
+                head.className = "py-1.5 px-3 text-[11px] font-bold uppercase tracking-wider";
+                head.style.color = "var(--text-muted)";
+                head.textContent = `เรื่องที่ ${nIdx + 1}: ${n.title || 'นิยายนำเข้า'}`;
+                parsedList.appendChild(head);
+              }
+              n.chapters.forEach(ch => {
+                const wordCount = ch.content.length;
                 totalWords += wordCount;
                 const row = document.createElement('div');
                 row.className = "flex justify-between py-2 px-3 hover:bg-black hover:bg-opacity-5 transition";
                 row.innerHTML = `
-                  <span class="font-semibold">${ch.title || 'ไม่มีชื่อตอน'}</span>
+                  <span class="font-semibold">${escapeHtml(ch.title || 'ไม่มีชื่อตอน')}</span>
                   <span style="color: var(--text-muted)">${formatNumber(wordCount)} ตัวอักษร</span>
                 `;
                 parsedList.appendChild(row);
@@ -1610,15 +1796,7 @@
       let currentChapterParagraphs = [];
 
       // Auto-detect split logic
-      let matchesKeyword = (line) => {
-        if (splitMode === 'auto') {
-          return /^\s*(?:บทที่|ตอนที่|Chapter|ตอน|บท)\s*[\d๑๒๓๔๕๖๗๘๙๐]+/i.test(line);
-        } else if (splitMode === '---') {
-          return line.trim() === '---';
-        } else {
-          return line.toLowerCase().includes(splitMode.toLowerCase());
-        }
-      };
+      let matchesKeyword = makeChapterHeadingMatcher(splitMode);
 
       lines.forEach(line => {
         const trimmed = line.trim();
@@ -1668,7 +1846,7 @@
         const row = document.createElement('div');
         row.className = "flex justify-between py-2 px-3 hover:bg-black hover:bg-opacity-5 transition";
         row.innerHTML = `
-          <span class="font-semibold">${ch.title}</span>
+          <span class="font-semibold">${escapeHtml(ch.title)}</span>
           <span style="color: var(--text-muted)">${formatNumber(wordCount)} ตัวอักษร</span>
         `;
         parsedList.appendChild(row);
@@ -1710,7 +1888,29 @@
       };
 
       NOVELS.push(newNovel);
-      saveToLocalStorage();
+
+      // A JSON file with several novels: the form edits the first one, the rest are added as-is
+      let extraCount = 0;
+      if (Array.isArray(TEMP_IMPORTED_NOVELS) && TEMP_IMPORTED_NOVELS.length > 1) {
+        TEMP_IMPORTED_NOVELS.slice(1).forEach((n, i) => {
+          if (!n.chapters || n.chapters.length === 0) return;
+          NOVELS.push({
+            id: 'novel_' + Date.now() + '_' + (i + 1) + '_' + Math.random().toString(36).slice(2, 6),
+            title: n.title ? String(n.title) : "นิยายนำเข้า",
+            author: n.author ? String(n.author) : "ไม่ระบุนามปากกา",
+            description: n.description ? String(n.description) : "",
+            coverColor: n.coverColor || "blue",
+            createdAt: new Date().toISOString(),
+            lastReadChapter: 0,
+            lastReadProgress: 0,
+            chapters: n.chapters
+          });
+          extraCount++;
+        });
+      }
+      TEMP_IMPORTED_NOVELS = null;
+
+      const saved = saveToLocalStorage();
 
       // Reset Form fields
       document.getElementById('import-title').value = "";
@@ -1723,7 +1923,9 @@
 
       // Navigate back & Refresh
       navigateTo('dashboard');
-      showToast(`นำเข้านิยาย "${title}" เรียบร้อยแล้ว!`);
+      if (saved) showToast(extraCount > 0
+        ? `นำเข้านิยาย ${extraCount + 1} เรื่องเรียบร้อยแล้ว!`
+        : `นำเข้านิยาย "${title}" เรียบร้อยแล้ว!`);
     }
 
     // --- IMMERSIVE READER MAIN ENGINE ---
@@ -1742,14 +1944,23 @@
         ACTIVE_CHAPTER_INDEX = 0;
       }
 
+      // Resuming the chapter the reader stopped in: restore the saved scroll position
+      const resumeProgress = (ACTIVE_CHAPTER_INDEX === (Number(novel.lastReadChapter) || 0))
+        ? (Number(novel.lastReadProgress) || 0)
+        : 0;
+
       navigateTo('reader');
 
       // Apply Reader values
       document.getElementById('reader-novel-title').innerText = novel.title;
-      renderActiveChapter();
+      renderActiveChapter(resumeProgress);
     }
 
-    function renderActiveChapter() {
+    // True while we programmatically restore a scroll position, so the scroll events it causes
+    // don't overwrite the saved progress.
+    let isRestoringScroll = false;
+
+    function renderActiveChapter(resumeProgress = 0) {
       const novel = NOVELS[ACTIVE_NOVEL_INDEX];
       const chapter = novel.chapters[ACTIVE_CHAPTER_INDEX];
 
@@ -1805,16 +2016,32 @@
       // Scroll reader viewport to top
       const viewport = document.getElementById('reader-content-viewport');
       viewport.scrollTop = 0;
+      window.scrollTo(0, 0);
+      lastScrollTop = 0;
+      setReaderHeaderVisibility(true);
 
       // Set reading progress bar
-      document.getElementById('reading-progress-bar').style.width = "0%";
+      const startProgress = Math.min(100, Math.max(0, resumeProgress || 0));
+      document.getElementById('reading-progress-bar').style.width = `${startProgress}%`;
 
       // Save novel's progress state
       novel.lastReadChapter = ACTIVE_CHAPTER_INDEX;
-      novel.lastReadProgress = 0;
+      novel.lastReadProgress = startProgress;
+      novel.lastReadAt = Date.now();
       saveToLocalStorage();
 
       renderTOC();
+
+      if (startProgress > 0) {
+        isRestoringScroll = true;
+        // Wait for layout of the freshly rendered paragraphs before scrolling
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const max = document.documentElement.scrollHeight - window.innerHeight;
+          window.scrollTo(0, Math.round(max * startProgress / 100));
+          lastScrollTop = window.scrollY;
+          setTimeout(() => { isRestoringScroll = false; }, 150);
+        }));
+      }
     }
 
     function navigateChapter(direction) {
@@ -1871,7 +2098,7 @@
     }
 
     function changeReaderFont(fontType) {
-      READING_SETTINGS.fontFamily = fontType;
+      READING_SETTINGS.fontFamily = normalizeReaderFont(fontType);
       applyReadingSettings();
       saveToLocalStorage();
     }
@@ -2075,6 +2302,9 @@
 
       let touchStartY = 0;
       let touchStartTime = 0;
+      // Timestamp of the last touchend; the browser fires a synthetic click right after a tap,
+      // which must not toggle the header a second time.
+      let lastTouchEndAt = 0;
 
       viewport.addEventListener('touchstart', (e) => {
         if (e.touches.length === 1) {
@@ -2084,6 +2314,7 @@
       }, { passive: true });
 
       viewport.addEventListener('touchend', (e) => {
+        lastTouchEndAt = Date.now();
         const touchDuration = Date.now() - touchStartTime;
         if (touchDuration < 280 && e.changedTouches.length === 1) {
           const moveY = Math.abs(e.changedTouches[0].clientY - touchStartY);
@@ -2099,6 +2330,7 @@
       }, { passive: true });
 
       viewport.addEventListener('click', (e) => {
+        if (Date.now() - lastTouchEndAt < 800) return; // already handled by touchend
         if (!e.target.closest('button') && !e.target.closest('input') && !e.target.closest('select')) {
           const selection = window.getSelection();
           if (!selection || selection.toString().length === 0) {
@@ -2127,20 +2359,34 @@
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
     }
 
-    function trackReadingScrollProgress() {
+    // The page (window) is what actually scrolls in reader view; fall back to the viewport
+    // only if it has been made its own scroll container.
+    function getReaderScrollState() {
       const viewport = document.getElementById('reader-content-viewport');
-      const totalScrollHeight = viewport.scrollHeight - viewport.clientHeight;
-      const currentScroll = viewport.scrollTop;
-      
+      if (viewport && viewport.scrollHeight - viewport.clientHeight > 0 && viewport.scrollTop > 0) {
+        return { current: viewport.scrollTop, max: viewport.scrollHeight - viewport.clientHeight };
+      }
+      return {
+        current: window.scrollY || document.documentElement.scrollTop,
+        max: document.documentElement.scrollHeight - window.innerHeight
+      };
+    }
+
+    function trackReadingScrollProgress() {
+      const readerView = document.getElementById('view-reader');
+      if (!readerView || readerView.classList.contains('hidden')) return;
+
+      const { current: currentScroll, max: totalScrollHeight } = getReaderScrollState();
+
       if (totalScrollHeight > 0) {
         const progressPercent = Math.min(100, Math.max(0, (currentScroll / totalScrollHeight) * 100));
         
         document.getElementById('reading-progress-bar').style.width = `${progressPercent}%`;
 
         const novel = NOVELS[ACTIVE_NOVEL_INDEX];
-        if (novel) {
+        if (novel && !isRestoringScroll) {
           novel.lastReadProgress = progressPercent;
-          saveToLocalStorage();
+          scheduleProgressSave();
         }
       }
 
@@ -2179,7 +2425,7 @@
 
         item.innerHTML = `
           <div class="flex flex-col space-y-1">
-            <span class="text-sm line-clamp-1">${ch.title}</span>
+            <span class="text-sm line-clamp-1">${escapeHtml(ch.title)}</span>
             <span class="text-[10px] opacity-75">${formatNumber(ch.content.length)} ตัวอักษร</span>
           </div>
           ${isBookmarked ? '<i data-lucide="bookmark" class="w-4 h-4 text-amber-500 fill-amber-500"></i>' : ''}
@@ -2220,16 +2466,17 @@
       showToast(PIN_SETTING.enabled ? "เปิดระบบรหัสผ่านสำเร็จ" : "ปิดระบบรหัสผ่านแล้ว");
     }
 
-    function saveNewPin() {
+    async function saveNewPin() {
       const input = document.getElementById('new-pin-1');
       const newPin = input.value.trim();
 
-      if (newPin.length < 4 || isNaN(newPin)) {
-        alert("กรุณากรอกรหัส PIN เป็นตัวเลข 4 หลัก");
+      // Must be exactly 4 digits: the lock-screen keypad can only type 0-9
+      if (!/^\d{4}$/.test(newPin)) {
+        alert("กรุณากรอกรหัส PIN เป็นตัวเลข 0-9 จำนวน 4 หลัก");
         return;
       }
 
-      PIN_SETTING.pin = newPin;
+      await setPin(newPin);
       PIN_SETTING.enabled = true;
       saveToLocalStorage();
       
@@ -2252,37 +2499,48 @@
       showToast("ดาวน์โหลดไฟล์สำรองข้อมูลสำเร็จ");
     }
 
+    function normalizeImportedNovel(inc) {
+      return {
+        id: inc.id || ('novel_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+        title: inc.title ? String(inc.title) : "นิยายนำเข้า",
+        author: inc.author ? String(inc.author) : "ไม่ระบุนามปากกา",
+        description: inc.description ? String(inc.description) : "",
+        coverColor: inc.coverColor || "blue",
+        createdAt: inc.createdAt || new Date().toISOString(),
+        lastReadChapter: Number(inc.lastReadChapter) || 0,
+        lastReadProgress: Number(inc.lastReadProgress) || 0,
+        bookmarks: Array.isArray(inc.bookmarks) ? inc.bookmarks : [],
+        lastReadAt: Number(inc.lastReadAt) || 0,
+        chapters: inc.chapters.map(normalizeChapter).map((ch, idx) => ({
+          title: ch.title || `ตอนที่ ${idx + 1}`,
+          content: ch.content
+        }))
+      };
+    }
+
     function mergeImportedNovels(incomingNovels) {
-      incomingNovels.forEach(inc => {
-        if (!inc || !Array.isArray(inc.chapters)) return;
-        const existingIndex = NOVELS.findIndex(n => (inc.id && n.id === inc.id) || (inc.title && n.title === inc.title));
+      incomingNovels.forEach(rawInc => {
+        if (!rawInc || !Array.isArray(rawInc.chapters)) return;
+        const inc = normalizeImportedNovel(rawInc);
+        // Match only by id: different novels may legitimately share a title
+        const existingIndex = rawInc.id ? NOVELS.findIndex(n => n.id === rawInc.id) : -1;
         if (existingIndex !== -1) {
           const existing = NOVELS[existingIndex];
-          existing.author = inc.author || existing.author;
-          existing.description = inc.description !== undefined ? inc.description : existing.description;
-          existing.coverColor = inc.coverColor || existing.coverColor;
-          const existingTitles = new Set((existing.chapters || []).map(c => c.title));
+          if (!Array.isArray(existing.chapters)) existing.chapters = [];
+          if (rawInc.author) existing.author = inc.author;
+          if (rawInc.description !== undefined) existing.description = inc.description;
+          if (rawInc.coverColor) existing.coverColor = inc.coverColor;
+          // Append only chapters that aren't already present verbatim (same title AND content)
+          const existingKeys = new Set(existing.chapters.map(c => `${c.title}\u0000${c.content}`));
           inc.chapters.forEach(ch => {
-            if (!existingTitles.has(ch.title)) {
+            const key = `${ch.title}\u0000${ch.content}`;
+            if (!existingKeys.has(key)) {
               existing.chapters.push(ch);
-            } else {
-              const chIdx = existing.chapters.findIndex(c => c.title === ch.title);
-              if (chIdx !== -1) existing.chapters[chIdx] = ch;
+              existingKeys.add(key);
             }
           });
         } else {
-          NOVELS.push({
-            id: inc.id || ('novel_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
-            title: inc.title || "นิยายนำเข้า",
-            author: inc.author || "ไม่ระบุนามปากกา",
-            description: inc.description || "",
-            coverColor: inc.coverColor || "blue",
-            createdAt: inc.createdAt || new Date().toISOString(),
-            lastReadChapter: inc.lastReadChapter || 0,
-            lastReadProgress: inc.lastReadProgress || 0,
-            bookmarks: Array.isArray(inc.bookmarks) ? inc.bookmarks : [],
-            chapters: inc.chapters
-          });
+          NOVELS.push(inc);
         }
       });
     }
@@ -2296,23 +2554,36 @@
         try {
           const imported = JSON.parse(e.target.result);
           let list = [];
+          let isFullBackup = false;
           if (Array.isArray(imported)) {
             list = imported;
           } else if (imported && Array.isArray(imported.novels)) {
             list = imported.novels;
-            if (imported.pinSetting) {
-              PIN_SETTING = imported.pinSetting;
-            }
+            isFullBackup = true;
           } else if (imported && Array.isArray(imported.chapters)) {
             list = [imported];
           }
 
+          list = list.filter(n => n && Array.isArray(n.chapters));
+
           if (list.length > 0) {
-            mergeImportedNovels(list);
-            saveToLocalStorage();
+            // A full backup file: let the user choose a true restore (replace) or a merge
+            const replace = isFullBackup && NOVELS.length > 0
+              ? confirm("ไฟล์นี้เป็นไฟล์สำรองข้อมูลทั้งหมด\n\nกด OK = กู้คืน (แทนที่นิยายทั้งหมดบนเครื่องนี้ด้วยข้อมูลในไฟล์)\nกด Cancel = รวมเข้ากับนิยายที่มีอยู่")
+              : isFullBackup;
+            if (replace) {
+              NOVELS = list.map(normalizeImportedNovel);
+              if (imported.pinSetting) {
+                PIN_SETTING = imported.pinSetting;
+                migratePinIfNeeded();
+              }
+            } else {
+              mergeImportedNovels(list);
+            }
+            const saved = saveToLocalStorage();
             renderDashboard();
             navigateTo('dashboard');
-            showToast("นำเข้าข้อมูลนิยายจากไฟล์สำรองสำเร็จ!");
+            if (saved) showToast("นำเข้าข้อมูลนิยายจากไฟล์สำรองสำเร็จ!");
           } else {
             alert("รูปแบบไฟล์ไม่ถูกต้อง หรือไม่พบนิยายในไฟล์");
           }
@@ -2326,9 +2597,17 @@
 
     function factoryReset() {
       if (confirm("คุณแน่ใจหรือไม่ว่าต้องการล้างข้อมูลทั้งหมด? ข้อมูลนิยายและสถิติทั้งหมดบนอุปกรณ์นี้จะสูญหายอย่างถาวร!")) {
-        localStorage.clear();
+        // Remove only this app's keys: on GitHub Pages every site of the same account shares
+        // one origin (user.github.io), so localStorage.clear() would wipe other sites' data too.
+        try {
+          Object.keys(localStorage)
+            .filter(k => k.startsWith('pnr_'))
+            .forEach(k => localStorage.removeItem(k));
+        } catch (e) {
+          console.error("Failed to clear app data:", e);
+        }
         NOVELS = [];
-        PIN_SETTING = { enabled: false, pin: "0000" };
+        PIN_SETTING = { enabled: false };
         saveToLocalStorage();
         navigateTo('dashboard');
         showToast("รีเซ็ตระบบกลับสู่สถานะเริ่มต้นแล้ว");
@@ -2336,15 +2615,19 @@
     }
 
     // --- COMMON UTILS ---
+    let toastTimer = null;
+
     function showToast(message) {
       const toast = document.getElementById('toast');
       const toastText = document.getElementById('toast-text');
-      
+
       toastText.innerText = message;
       toast.classList.remove('opacity-0', 'pointer-events-none');
       toast.classList.add('opacity-100');
 
-      setTimeout(() => {
+      // Restart the timer so an older toast's timeout can't hide this message early
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
         toast.classList.remove('opacity-100');
         toast.classList.add('opacity-0', 'pointer-events-none');
       }, 2500);
