@@ -8,18 +8,34 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Lucide Icons for clean icons -->
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <!-- Reader fonts 1-5, 7-9 (Google Fonts). Garuda is self-hosted in fonts/, Cordia New is local() only. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600&family=Noto+Sans+Thai:wght@400;600&family=Noto+Serif+Thai:wght@400;600&family=Pridi:wght@400;500&family=Mali:wght@400;600&family=Taviraj:wght@400;600&family=Trirong:wght@400;600&family=Anuphan:wght@400;600&display=swap">
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&family=Charm:wght@400;700&family=Niramit:wght@300;400;500;600;700&family=Mali:wght@300;400;500;600;700&family=Pridi:wght@300;400;500;600;700&family=Chonburi&family=Bai+Jamjuree:wght@300;400;500;600;700&display=swap');
+    /* Garuda (TLWG, GPL + font exception) is self-hosted in fonts/ */
+    @font-face{font-family:"Garuda R";src:url("fonts/Garuda.ttf") format("truetype");font-weight:400;font-display:swap}
+    @font-face{font-family:"Garuda R";src:url("fonts/Garuda-Bold.ttf") format("truetype");font-weight:600 700;font-display:swap}
+
+    /* Cordia New is Microsoft-licensed: never shipped, only used if installed locally (mostly Windows).
+       It renders much smaller than other Thai fonts, so scale it up ~35%. */
+    @font-face{font-family:"Cordia R";src:local("Cordia New"),local("CordiaNew"),local("CordiaUPC");font-weight:400;size-adjust:135%}
+    @font-face{font-family:"Cordia R";src:local("Cordia New Bold"),local("CordiaNew-Bold"),local("CordiaUPC Bold");font-weight:600 700;size-adjust:135%}
     
     :root {
       --font-thai: 'Sarabun', sans-serif;
-      --font-novel-sarabun: 'Sarabun', sans-serif;
-      --font-novel-niramit: 'Niramit', sans-serif;
-      --font-novel-charm: 'Charm', serif;
-      --font-novel-pridi: 'Pridi', serif;
-      --font-novel-mali: 'Mali', cursive;
-      --font-novel-chonburi: 'Chonburi', serif;
-      --font-novel-baijamjuree: 'Bai Jamjuree', sans-serif;
+      /* Reader font set: keys must match the <option value>s in #reader-font-selector */
+      --font-novel-sarabun: "Sarabun", "Noto Sans Thai", sans-serif;
+      --font-novel-notosansthai: "Noto Sans Thai", "Sarabun", sans-serif;
+      --font-novel-notoserifthai: "Noto Serif Thai", serif;
+      --font-novel-pridi: "Pridi", "Noto Serif Thai", serif;
+      --font-novel-mali: "Mali", "Sarabun", cursive;
+      --font-novel-system: -apple-system, "Thonburi", "Sukhumvit Set", "Noto Sans Thai", sans-serif;
+      --font-novel-taviraj: "Taviraj", "Noto Serif Thai", serif;
+      --font-novel-trirong: "Trirong", "Noto Serif Thai", serif;
+      --font-novel-anuphan: "Anuphan", "Noto Sans Thai", sans-serif;
+      --font-novel-garuda: "Garuda R", "Garuda", "Sarabun", sans-serif;
+      --font-novel-cordia: "Cordia R", "Sarabun", sans-serif;
     }
 
     body {
@@ -511,13 +527,17 @@
             <div class="space-y-2">
               <label class="block text-[10px] font-bold uppercase tracking-wider" style="color: var(--text-muted)">รูปแบบตัวอักษร</label>
               <select id="reader-font-selector" onchange="changeReaderFont(this.value)" class="w-full px-3 py-2 text-sm rounded-lg border focus:ring-2 focus:ring-blue-500 focus:outline-none bg-transparent" style="border-color: var(--border-color); color: var(--text-main);">
-                <option value="sarabun">สารบัญ (Sarabun - ไม่มีหัว)</option>
-                <option value="niramit">นิรมิต (Niramit - ไม่มีหัวเรียบหรู)</option>
-                <option value="charm">ชาม (Charm - มีหัวอ่อนช้อย)</option>
-                <option value="pridi">ปรีดี (Pridi - มีหัวร่วมสมัย)</option>
-                <option value="mali">มะลิ (Mali - ลายมือตัวการ์ตูน)</option>
-                <option value="chonburi">ชลบุรี (Chonburi - สวยสะดุดตา)</option>
-                <option value="baijamjuree">ใบจามจุรี (Bai Jamjuree - โมเดิร์นมีหัว)</option>
+                <option value="sarabun">Sarabun</option>
+                <option value="notosansthai">Noto Sans Thai</option>
+                <option value="notoserifthai">Noto Serif Thai</option>
+                <option value="pridi">Pridi</option>
+                <option value="mali">Mali</option>
+                <option value="system">ฟอนต์ระบบ</option>
+                <option value="taviraj">Taviraj</option>
+                <option value="trirong">Trirong</option>
+                <option value="anuphan">Anuphan</option>
+                <option value="garuda">Garuda</option>
+                <option value="cordia">Cordia New</option>
               </select>
             </div>
 
@@ -871,11 +891,26 @@
     // Typography state
     let READING_SETTINGS = {
       fontSize: 18,
-      fontFamily: "sarabun", // "sarabun", "niramit", "charm", "pridi", "mali", "chonburi", "baijamjuree"
+      fontFamily: "sarabun", // one of READER_FONT_KEYS
       theme: "light",     // "light", "sepia", "dark", "midnight"
       width: "medium",    // "narrow", "medium", "wide"
       textAlign: "left"   // "left", "center", "right", "justify"
     };
+
+    // Reader fonts (stored by name in READING_SETTINGS.fontFamily, never by index)
+    const READER_FONT_KEYS = ["sarabun", "notosansthai", "notoserifthai", "pridi", "mali", "system",
+                              "taviraj", "trirong", "anuphan", "garuda", "cordia"];
+    // Fonts removed from the menu: map a reader's old choice to the closest font that still exists
+    const LEGACY_FONT_MAP = {
+      niramit: "sarabun",       // plain sans
+      baijamjuree: "anuphan",   // modern sans
+      charm: "mali",            // decorative / handwritten
+      chonburi: "pridi"         // display serif
+    };
+    function normalizeReaderFont(key) {
+      if (READER_FONT_KEYS.includes(key)) return key;
+      return LEGACY_FONT_MAP[key] || "sarabun";
+    }
 
     // --- SAMPLE DATA LOAD ---
     const SAMPLE_NOVEL = {
@@ -947,6 +982,11 @@
         const storedSettings = localStorage.getItem('pnr_reading_settings');
         if (storedSettings) {
           READING_SETTINGS = JSON.parse(storedSettings);
+          const fontKey = normalizeReaderFont(READING_SETTINGS.fontFamily);
+          if (fontKey !== READING_SETTINGS.fontFamily) {
+            READING_SETTINGS.fontFamily = fontKey;
+            localStorage.setItem('pnr_reading_settings', JSON.stringify(READING_SETTINGS));
+          }
           // Apply active theme immediately
           document.body.className = `theme-${READING_SETTINGS.theme}`;
         }
@@ -2058,7 +2098,7 @@
     }
 
     function changeReaderFont(fontType) {
-      READING_SETTINGS.fontFamily = fontType;
+      READING_SETTINGS.fontFamily = normalizeReaderFont(fontType);
       applyReadingSettings();
       saveToLocalStorage();
     }
