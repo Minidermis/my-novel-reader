@@ -4,6 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Private Novel Reader - โปรแกรมอ่านนิยายส่วนตัว</title>
+  <!-- Installable app (PWA): add to home screen, works offline via sw.js -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Private Reader">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <!-- Tailwind CSS, prebuilt (see tailwind.config.js; rebuild with: npm install && npm run build:css) -->
   <link rel="stylesheet" href="css/tailwind.css">
   <!-- Lucide Icons for clean icons -->
@@ -114,6 +123,17 @@
     #reader-paragraphs del { text-decoration: line-through; opacity: 0.75; }
     #reader-paragraphs code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; background: rgba(127, 127, 127, 0.15); padding: 0.1em 0.35em; border-radius: 4px; }
     #reader-paragraphs a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+    /* Search hits in the reader (CSS Custom Highlight API where supported, block flash otherwise) */
+    ::highlight(search-hit) { background-color: rgba(250, 204, 21, 0.55); color: inherit; }
+    @keyframes search-flash { from { background-color: rgba(250, 204, 21, 0.35); } to { background-color: transparent; } }
+    #reader-paragraphs .search-flash { animation: search-flash 2.2s ease-out; border-radius: 4px; }
+    #reader-search-results mark { background-color: rgba(250, 204, 21, 0.55); color: inherit; border-radius: 2px; padding: 0 1px; }
+
+    /* Chapter drag-to-reorder */
+    .chapter-drag-handle { touch-action: none; cursor: grab; }
+    .chapter-dragging { opacity: 0.85; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18); position: relative; z-index: 5; background-color: var(--bg-card); }
+    body.is-dragging-chapter, body.is-dragging-chapter * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
 
     .novel-reader-body {
       background-color: var(--reader-bg) !important;
@@ -296,6 +316,21 @@
               <span id="novel-count-badge" class="text-xs px-2.5 py-1 rounded-full font-bold" style="background-color: var(--border-color);">0 เรื่อง</span>
             </div>
           </div>
+
+          <!-- Library search & sort (hidden while the library is empty) -->
+          <div id="library-controls" class="flex flex-col sm:flex-row gap-2 hidden">
+            <div class="relative flex-grow">
+              <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style="color: var(--text-muted)"></i>
+              <input type="search" id="library-search" oninput="renderDashboard()" placeholder="ค้นหาชื่อเรื่องหรือนามปากกา..." class="w-full pl-9 pr-3 py-2 rounded-xl border bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" style="border-color: var(--border-color); background-color: var(--bg-card);">
+            </div>
+            <select id="library-sort" onchange="changeLibrarySort(this.value)" class="px-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" style="border-color: var(--border-color); background-color: var(--bg-card); color: var(--text-main);" aria-label="เรียงลำดับนิยาย">
+              <option value="added">เรียงตามลำดับที่เพิ่ม</option>
+              <option value="newest">เพิ่มล่าสุดก่อน</option>
+              <option value="recent">อ่านล่าสุดก่อน</option>
+              <option value="title">ชื่อเรื่อง ก-ฮ / A-Z</option>
+            </select>
+          </div>
+          <p id="library-no-results" class="hidden text-sm text-center py-8" style="color: var(--text-muted)">ไม่พบนิยายที่ตรงกับคำค้นหา</p>
 
           <!-- Empty State (No Novels Loaded yet) -->
           <div id="library-empty-state" class="p-12 text-center rounded-2xl border flex flex-col items-center justify-center space-y-4 transition-colors" style="background-color: var(--bg-card); border-color: var(--border-color);">
@@ -484,6 +519,9 @@
                 <button onclick="toggleReaderMenu()" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition" title="ปรับแต่งอักษรและหน้าจอ">
                   <i data-lucide="type" class="w-5 h-5"></i>
                 </button>
+                <button onclick="toggleReaderSearch()" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition" title="ค้นหาข้อความ" aria-label="ค้นหาข้อความ">
+                  <i data-lucide="search" class="w-5 h-5"></i>
+                </button>
                 <button onclick="toggleBookmark()" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition" title="บุ๊กมาร์กหน้านี้">
                   <i id="bookmark-icon" data-lucide="bookmark" class="w-5 h-5"></i>
                 </button>
@@ -523,7 +561,22 @@
           <div id="reader-overlay" onclick="closeReaderOverlays()" class="fixed inset-0 bg-black/40 z-40 hidden transition-opacity duration-300"></div>
 
           <!-- FLOATING SETTINGS MENU PANEL (Type / Theme customization) -->
-          <div id="reader-settings-panel" class="fixed right-4 top-16 z-50 p-4 rounded-2xl shadow-xl w-72 space-y-4 border hidden" style="background-color: var(--bg-card); border-color: var(--border-color);">
+          <!-- FLOATING SEARCH PANEL -->
+          <div id="reader-search-panel" class="fixed left-4 right-4 md:left-auto md:w-96 top-16 z-50 p-4 rounded-2xl shadow-xl border hidden flex flex-col gap-3 max-h-[calc(100vh-5rem)]" style="background-color: var(--bg-card); border-color: var(--border-color);">
+            <div class="flex items-center justify-between">
+              <h4 class="font-bold text-sm">ค้นหาข้อความ</h4>
+              <button onclick="toggleReaderSearch()" class="text-xs text-gray-500 hover:text-black dark:text-gray-400 dark:hover:text-white">ปิด</button>
+            </div>
+            <input type="search" id="reader-search-input" oninput="scheduleReaderSearch()" placeholder="พิมพ์คำที่ต้องการค้นหา..." class="w-full px-3 py-2 rounded-lg border bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" style="border-color: var(--border-color)">
+            <div class="grid grid-cols-2 gap-1 text-xs" role="radiogroup" aria-label="ขอบเขตการค้นหา">
+              <button id="search-scope-chapter" role="radio" onclick="setReaderSearchScope('chapter')" class="py-1.5 rounded border" style="border-color: var(--border-color)">ตอนนี้</button>
+              <button id="search-scope-novel" role="radio" onclick="setReaderSearchScope('novel')" class="py-1.5 rounded border" style="border-color: var(--border-color)">ทั้งเรื่อง</button>
+            </div>
+            <p id="reader-search-summary" class="text-[11px]" style="color: var(--text-muted)"></p>
+            <div id="reader-search-results" class="overflow-y-auto divide-y text-xs -mx-1" style="border-color: var(--border-color)"></div>
+          </div>
+
+          <div id="reader-settings-panel" class="fixed right-4 top-16 z-50 p-4 rounded-2xl shadow-xl w-72 space-y-4 border hidden overflow-y-auto max-h-[calc(100vh-5rem)]" style="background-color: var(--bg-card); border-color: var(--border-color);">
             <div class="flex items-center justify-between border-b pb-2" style="border-color: var(--border-color)">
               <h4 class="font-bold text-sm">การตั้งค่ามุมมองการอ่าน</h4>
               <button onclick="toggleReaderMenu()" class="text-xs text-gray-500 hover:text-black dark:text-gray-400 dark:hover:text-white">ปิด</button>
@@ -609,6 +662,15 @@
                 <button onclick="changeReaderWidth('medium')" id="width-btn-medium" class="py-1 rounded border bg-blue-600 text-white" style="border-color: var(--border-color)">ปกติ</button>
                 <button onclick="changeReaderWidth('wide')" id="width-btn-wide" class="py-1 rounded border" style="border-color: var(--border-color)">กว้าง</button>
               </div>
+            </div>
+
+            <!-- Keep screen awake -->
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <div>
+                <span class="block text-[10px] font-bold uppercase tracking-wider" style="color: var(--text-muted)">กันจอดับระหว่างอ่าน</span>
+                <span id="keep-awake-note" class="block text-[10px] hidden" style="color: var(--text-muted)">เบราว์เซอร์นี้ไม่รองรับ</span>
+              </div>
+              <button onclick="toggleKeepAwake()" id="keep-awake-btn" role="switch" aria-checked="true" class="px-3 py-1 rounded-lg border text-[11px] font-semibold" style="border-color: var(--border-color)">เปิด</button>
             </div>
           </div>
 
@@ -849,7 +911,7 @@
               
               <!-- Chapters list grid -->
               <div class="overflow-hidden rounded-xl border max-h-[350px] overflow-y-auto" style="border-color: var(--border-color)">
-                <div id="manage-chapters-list" class="divide-y divide-gray-200 dark:divide-gray-800" style="border-color: var(--border-color)">
+                <div id="manage-chapters-list" role="list" class="divide-y divide-gray-200 dark:divide-gray-800" style="border-color: var(--border-color)">
                   <!-- Dynamically generated items -->
                 </div>
               </div>
@@ -921,7 +983,9 @@
       theme: "light",     // "light", "sepia", "dark", "midnight"
       width: "medium",    // "narrow", "medium", "wide"
       textAlign: "left",  // "left", "center", "right", "justify"
-      lineHeight: 1.6     // 1.2 - 2.6 (unitless multiple of font size)
+      lineHeight: 1.6,    // 1.2 - 2.6 (unitless multiple of font size)
+      keepAwake: true,    // keep the screen on while the reader is open (Wake Lock API)
+      librarySort: "added" // "added", "newest", "recent", "title"
     });
     const FONT_SIZE_MIN = 12;
     const FONT_SIZE_MAX = 32;
@@ -938,6 +1002,8 @@
       if (!["light", "sepia", "dark", "midnight"].includes(merged.theme)) merged.theme = DEFAULT_READING_SETTINGS.theme;
       if (!["narrow", "medium", "wide"].includes(merged.width)) merged.width = DEFAULT_READING_SETTINGS.width;
       if (!["left", "center", "right", "justify"].includes(merged.textAlign)) merged.textAlign = DEFAULT_READING_SETTINGS.textAlign;
+      if (typeof merged.keepAwake !== 'boolean') merged.keepAwake = DEFAULT_READING_SETTINGS.keepAwake;
+      if (!["added", "newest", "recent", "title"].includes(merged.librarySort)) merged.librarySort = DEFAULT_READING_SETTINGS.librarySort;
       return merged;
     }
     const LINE_HEIGHT_MIN = 1.2;
@@ -957,6 +1023,12 @@
         .filter(c => c.startsWith('theme-'))
         .forEach(c => document.body.classList.remove(c));
       document.body.classList.add(`theme-${themeName}`);
+      // Browser / home-screen app status bar follows the theme's card colour
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        const color = getComputedStyle(document.body).getPropertyValue('--bg-card').trim();
+        if (color) meta.setAttribute('content', color);
+      }
     }
 
     // Reader fonts (stored by name in READING_SETTINGS.fontFamily, never by index)
@@ -1019,6 +1091,13 @@
       setupReaderTapToggle();
     });
 
+    // Offline support / installable app. Needs https (or localhost); file:// and plain http skip it.
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(err => console.warn("Service worker registration failed:", err));
+      });
+    }
+
     function initLucide() {
       if (typeof lucide !== 'undefined') {
         lucide.createIcons();
@@ -1079,7 +1158,13 @@
       const map = {};
       NOVELS.forEach(n => {
         if (n && n.id) {
-          map[n.id] = { c: Number(n.lastReadChapter) || 0, p: Number(n.lastReadProgress) || 0, t: Number(n.lastReadAt) || 0 };
+          map[n.id] = {
+            c: Number(n.lastReadChapter) || 0,
+            p: Number(n.lastReadProgress) || 0,
+            t: Number(n.lastReadAt) || 0,
+            b: Number.isInteger(n.lastReadBlock) ? n.lastReadBlock : -1,
+            f: Number(n.lastReadBlockFrac) || 0
+          };
         }
       });
       return map;
@@ -1110,6 +1195,8 @@
           n.lastReadChapter = Math.max(0, Math.floor(Number(pr.c) || 0));
           n.lastReadProgress = Math.min(100, Math.max(0, Number(pr.p) || 0));
           n.lastReadAt = t;
+          n.lastReadBlock = Number.isInteger(pr.b) ? pr.b : -1;
+          n.lastReadBlockFrac = Math.min(1, Math.max(0, Number(pr.f) || 0));
         }
       });
     }
@@ -1190,6 +1277,9 @@
 
       // Scroll to top
       window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      // Screen stays on only while the reader is open
+      updateWakeLock();
     }
 
     // --- PIN LOCK LOGIC ---
@@ -1322,16 +1412,23 @@
       const emptyState = document.getElementById('library-empty-state');
       const countBadge = document.getElementById('novel-count-badge');
       
+      const controls = document.getElementById('library-controls');
+      const noResults = document.getElementById('library-no-results');
       grid.innerHTML = "";
       countBadge.innerText = `${NOVELS.length} เรื่อง`;
+      noResults.classList.add('hidden');
 
       if (NOVELS.length === 0) {
         emptyState.classList.remove('hidden');
+        controls.classList.add('hidden');
         document.getElementById('reading-history-container').classList.add('hidden');
         return;
       }
 
       emptyState.classList.add('hidden');
+      controls.classList.remove('hidden');
+      const sortSelect = document.getElementById('library-sort');
+      if (sortSelect.value !== READING_SETTINGS.librarySort) sortSelect.value = READING_SETTINGS.librarySort;
 
       // Populate history card if available
       // Most recently read novel (by lastReadAt); novels never opened have no lastReadAt
@@ -1356,8 +1453,28 @@
         document.getElementById('reading-history-container').classList.add('hidden');
       }
 
+      // Search + sort (nIndex stays the novel's real index in NOVELS)
+      const query = document.getElementById('library-search').value.trim().toLowerCase();
+      let shown = NOVELS.map((novel, nIndex) => ({ novel, nIndex }));
+      if (query) {
+        shown = shown.filter(({ novel }) =>
+          String(novel.title || "").toLowerCase().includes(query) ||
+          String(novel.author || "").toLowerCase().includes(query));
+        countBadge.innerText = `${shown.length} / ${NOVELS.length} เรื่อง`;
+        noResults.classList.toggle('hidden', shown.length > 0);
+      }
+      const sortMode = READING_SETTINGS.librarySort;
+      const createdTime = n => Date.parse(n.createdAt) || 0;
+      if (sortMode === 'newest') {
+        shown.sort((a, b) => createdTime(b.novel) - createdTime(a.novel) || b.nIndex - a.nIndex);
+      } else if (sortMode === 'recent') {
+        shown.sort((a, b) => (Number(b.novel.lastReadAt) || 0) - (Number(a.novel.lastReadAt) || 0) || a.nIndex - b.nIndex);
+      } else if (sortMode === 'title') {
+        shown.sort((a, b) => String(a.novel.title || "").localeCompare(String(b.novel.title || ""), 'th', { numeric: true, sensitivity: 'base' }));
+      }
+
       // Render Novels inside Library Grid
-      NOVELS.forEach((novel, nIndex) => {
+      shown.forEach(({ novel, nIndex }) => {
         // Find theme gradients for novel covers
         let coverGradient = "from-blue-600 to-indigo-700";
         let textBgColor = "bg-blue-50 text-blue-700";
@@ -1437,6 +1554,12 @@
       });
 
       initLucide();
+    }
+
+    function changeLibrarySort(mode) {
+      READING_SETTINGS = sanitizeReadingSettings({ ...READING_SETTINGS, librarySort: mode });
+      saveToLocalStorage();
+      renderDashboard();
     }
 
     function formatNumber(num) {
@@ -1689,9 +1812,13 @@
 
       novel.chapters.forEach((ch, idx) => {
         const item = document.createElement('div');
-        item.className = "p-3 flex items-center justify-between text-xs hover:bg-black/5 transition";
+        item.className = "p-3 flex items-center justify-between gap-2 text-xs hover:bg-black/5 transition";
+        item.dataset.idx = idx;
         item.innerHTML = `
-          <div class="flex flex-col space-y-0.5">
+          <button type="button" class="chapter-drag-handle p-1 -ml-1 rounded" style="color: var(--text-muted)" title="ลากเพื่อย้ายตอน (หรือกดลูกศรขึ้น/ลง)" aria-label="ย้ายตอนที่ ${idx + 1} (ลาก หรือกดลูกศรขึ้น/ลง)">
+            <i data-lucide="grip-vertical" class="w-4 h-4"></i>
+          </button>
+          <div class="flex flex-col space-y-0.5 flex-grow min-w-0">
             <span class="font-bold text-sm text-gray-800 dark:text-gray-200">${escapeHtml(markdownInlineToPlain(ch.title))}</span>
             <span class="text-[10px]" style="color: var(--text-muted)">${formatNumber(chapterCharCount(ch.content))} ตัวอักษร</span>
           </div>
@@ -1705,9 +1832,96 @@
           </div>
         `;
         container.appendChild(item);
+        const handle = item.querySelector('.chapter-drag-handle');
+        handle.addEventListener('pointerdown', (e) => startChapterDrag(e, item));
+        handle.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowUp' && idx > 0) { e.preventDefault(); moveChapter(idx, idx - 1, true); }
+          if (e.key === 'ArrowDown' && idx < novel.chapters.length - 1) { e.preventDefault(); moveChapter(idx, idx + 1, true); }
+        });
       });
 
       initLucide();
+    }
+
+    // Move a chapter and keep everything that stores chapter indexes pointing at the same chapters
+    function moveChapter(from, to, refocus) {
+      const novel = NOVELS[ACTIVE_NOVEL_INDEX];
+      if (!novel || from === to || from < 0 || to < 0 || from >= novel.chapters.length || to >= novel.chapters.length) return;
+      const order = novel.chapters.map((_, i) => i);
+      order.splice(to, 0, order.splice(from, 1)[0]);
+      const newIndexOf = new Map(order.map((oldIdx, newIdx) => [oldIdx, newIdx]));
+      novel.chapters = order.map(i => novel.chapters[i]);
+      if (Array.isArray(novel.bookmarks)) novel.bookmarks = novel.bookmarks.map(b => newIndexOf.has(b) ? newIndexOf.get(b) : b);
+      const lastRead = Number(novel.lastReadChapter) || 0;
+      if (newIndexOf.has(lastRead)) novel.lastReadChapter = newIndexOf.get(lastRead);
+      if (ACTIVE_EDIT_CHAPTER_INDEX !== null && newIndexOf.has(ACTIVE_EDIT_CHAPTER_INDEX)) {
+        ACTIVE_EDIT_CHAPTER_INDEX = newIndexOf.get(ACTIVE_EDIT_CHAPTER_INDEX);
+      }
+      saveToLocalStorage();
+      renderManageChaptersList();
+      if (refocus) {
+        const handle = document.querySelector(`#manage-chapters-list [data-idx="${to}"] .chapter-drag-handle`);
+        if (handle) handle.focus();
+      }
+      showToast(`ย้ายตอนไปลำดับที่ ${to + 1} แล้ว`);
+    }
+
+    // Pointer-based drag (works with touch, unlike HTML5 drag and drop on iOS)
+    function startChapterDrag(e, item) {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      const list = document.getElementById('manage-chapters-list');
+      const scroller = list.parentElement; // the max-h overflow box
+      const from = Number(item.dataset.idx);
+      const pointerId = e.pointerId;
+      item.classList.add('chapter-dragging');
+      document.body.classList.add('is-dragging-chapter');
+      let lastY = e.clientY;
+      let autoScroll = null;
+
+      const reposition = () => {
+        // Move the dragged row before the first sibling whose middle is below the pointer
+        const siblings = [...list.children].filter(el => el !== item);
+        const before = siblings.find(el => {
+          const r = el.getBoundingClientRect();
+          return lastY < r.top + r.height / 2;
+        });
+        if (before) {
+          if (item.nextSibling !== before) list.insertBefore(item, before);
+        } else if (list.lastElementChild !== item) {
+          list.appendChild(item);
+        }
+      };
+      // Listen on the document: moving the row in the DOM would drop pointer capture on the handle
+      const onMove = (ev) => {
+        if (ev.pointerId !== pointerId) return;
+        ev.preventDefault();
+        lastY = ev.clientY;
+        reposition();
+        // Scroll the list while dragging near its top/bottom edge
+        const box = scroller.getBoundingClientRect();
+        const speed = lastY < box.top + 40 ? -8 : (lastY > box.bottom - 40 ? 8 : 0);
+        clearInterval(autoScroll);
+        autoScroll = speed ? setInterval(() => { scroller.scrollTop += speed; reposition(); }, 16) : null;
+      };
+      const onEnd = (ev) => {
+        if (ev.pointerId !== pointerId) return;
+        clearInterval(autoScroll);
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onEnd);
+        document.removeEventListener('pointercancel', onEnd);
+        item.classList.remove('chapter-dragging');
+        document.body.classList.remove('is-dragging-chapter');
+        const to = [...list.children].indexOf(item);
+        if (to !== from && to >= 0) {
+          moveChapter(from, to, false);
+        } else {
+          renderManageChaptersList();
+        }
+      };
+      document.addEventListener('pointermove', onMove, { passive: false });
+      document.addEventListener('pointerup', onEnd);
+      document.addEventListener('pointercancel', onEnd);
     }
 
     function saveNovelMetaEdits() {
@@ -2266,9 +2480,14 @@
         ACTIVE_CHAPTER_INDEX = 0;
       }
 
-      // Resuming the chapter the reader stopped in: restore the saved scroll position
+      // Resuming the chapter the reader stopped in: restore the saved position (paragraph first,
+      // percentage for data saved before paragraph positions existed)
       const resumeProgress = (ACTIVE_CHAPTER_INDEX === (Number(novel.lastReadChapter) || 0))
-        ? (Number(novel.lastReadProgress) || 0)
+        ? {
+            percent: Number(novel.lastReadProgress) || 0,
+            block: Number.isInteger(novel.lastReadBlock) ? novel.lastReadBlock : -1,
+            frac: Number(novel.lastReadBlockFrac) || 0
+          }
         : 0;
 
       navigateTo('reader');
@@ -2281,6 +2500,83 @@
     // True while we programmatically restore a scroll position, so the scroll events it causes
     // don't overwrite the saved progress.
     let isRestoringScroll = false;
+    let restoreScrollTimer = null;
+
+    // --- READING POSITION BY PARAGRAPH ---
+    // A percentage of the page drifts when the font size, line height or width changes, so the
+    // position is kept as "block N of the chapter, F (0-1) of the way through it", measured at a
+    // line just below the reader header.
+    const READER_ANCHOR_LINE = 72;
+
+    function getReaderAnchor() {
+      const blocks = document.getElementById('reader-paragraphs').children;
+      if (!blocks.length || window.scrollY < 50) return { block: -1, frac: 0 }; // top of chapter
+      // First block whose bottom edge is below the anchor line (blocks are in page order)
+      let lo = 0, hi = blocks.length - 1, found = blocks.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (blocks[mid].getBoundingClientRect().bottom > READER_ANCHOR_LINE) {
+          found = mid;
+          hi = mid - 1;
+        } else {
+          lo = mid + 1;
+        }
+      }
+      const r = blocks[found].getBoundingClientRect();
+      const frac = r.height > 0 ? (READER_ANCHOR_LINE - r.top) / r.height : 0;
+      return { block: found, frac: Math.min(1, Math.max(0, frac)) };
+    }
+
+    // Returns false when the anchor can't be used (no such block), so callers can fall back
+    function scrollToReaderAnchor(anchor) {
+      if (!anchor || !Number.isInteger(anchor.block)) return false;
+      if (anchor.block < 0) {
+        window.scrollTo(0, 0);
+        return true;
+      }
+      const el = document.getElementById('reader-paragraphs').children[anchor.block];
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      const y = window.scrollY + r.top + r.height * (anchor.frac || 0) - READER_ANCHOR_LINE;
+      window.scrollTo(0, Math.max(0, Math.round(y)));
+      return true;
+    }
+
+    // Scroll programmatically without the resulting scroll events overwriting saved progress
+    function restoreReaderScroll(fn) {
+      isRestoringScroll = true;
+      fn();
+      lastScrollTop = window.scrollY;
+      clearTimeout(restoreScrollTimer);
+      restoreScrollTimer = setTimeout(() => { isRestoringScroll = false; }, 150);
+    }
+
+    function isReaderOpen() {
+      const view = document.getElementById('view-reader');
+      return !!view && !view.classList.contains('hidden');
+    }
+
+    let pendingReaderAnchor = null;
+    let keepPositionTimer = null;
+
+    // Run a layout change (font size, width...) and keep the same paragraph at the top
+    function keepReaderPosition(change) {
+      const anchor = isReaderOpen() ? getReaderAnchor() : null;
+      change();
+      if (!anchor || anchor.block < 0) return;
+      // Several quick taps (ก+ ก+) must keep the first anchor, not one measured mid-animation
+      if (pendingReaderAnchor) anchor.block = pendingReaderAnchor.block, anchor.frac = pendingReaderAnchor.frac;
+      pendingReaderAnchor = anchor;
+      const restore = () => { if (isReaderOpen()) restoreReaderScroll(() => scrollToReaderAnchor(anchor)); };
+      restore();
+      // The reading card animates size/padding (transition 200ms): restore again once it settles
+      clearTimeout(keepPositionTimer);
+      keepPositionTimer = setTimeout(() => { restore(); pendingReaderAnchor = null; }, 260);
+      // A newly chosen web font may still be loading and will reflow the text when it arrives
+      if (document.fonts && document.fonts.status !== 'loaded') {
+        document.fonts.ready.then(restore);
+      }
+    }
 
     function renderActiveChapter(resumeProgress = 0) {
       const novel = NOVELS[ACTIVE_NOVEL_INDEX];
@@ -2296,6 +2592,8 @@
       const wordsCount = chapterCharCount(chapter.content);
       document.getElementById('reader-words-count').innerText = `${formatNumber(wordsCount)} ตัวอักษร`;
       document.getElementById('reader-read-time').innerText = `~${Math.max(1, Math.round(wordsCount / 350))} นาที`;
+
+      if (window.CSS && CSS.highlights) CSS.highlights.delete('search-hit');
 
       // Split paragraphs
       const paragraphsDiv = document.getElementById('reader-paragraphs');
@@ -2336,25 +2634,42 @@
       setReaderHeaderVisibility(true);
 
       // Set reading progress bar
-      const startProgress = Math.min(100, Math.max(0, resumeProgress || 0));
+      const resume = (resumeProgress && typeof resumeProgress === 'object')
+        ? resumeProgress
+        : { percent: Number(resumeProgress) || 0, block: -1, frac: 0 };
+      const startProgress = Math.min(100, Math.max(0, resume.percent || 0));
+      const startBlock = Number.isInteger(resume.block) ? resume.block : -1;
       document.getElementById('reading-progress-bar').style.width = `${startProgress}%`;
 
       // Save novel's progress state
       novel.lastReadChapter = ACTIVE_CHAPTER_INDEX;
       novel.lastReadProgress = startProgress;
+      novel.lastReadBlock = startBlock;
+      novel.lastReadBlockFrac = startBlock >= 0 ? Math.min(1, Math.max(0, Number(resume.frac) || 0)) : 0;
       novel.lastReadAt = Date.now();
       saveProgressToLocalStorage();
 
       renderTOC();
 
-      if (startProgress > 0) {
+      if (startBlock >= 0 || startProgress > 0) {
         isRestoringScroll = true;
-        // Wait for layout of the freshly rendered paragraphs before scrolling
-        requestAnimationFrame(() => requestAnimationFrame(() => {
+        const anchor = { block: startBlock, frac: novel.lastReadBlockFrac };
+        const restore = () => restoreReaderScroll(() => {
+          if (startBlock >= 0 && scrollToReaderAnchor(anchor)) return;
+          // Older saved data: only a percentage of the page is known
           const max = document.documentElement.scrollHeight - window.innerHeight;
           window.scrollTo(0, Math.round(max * startProgress / 100));
-          lastScrollTop = window.scrollY;
-          setTimeout(() => { isRestoringScroll = false; }, 150);
+        });
+        // Wait for layout of the freshly rendered paragraphs before scrolling, then once more
+        // when web fonts finish loading (they change line wrapping)
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          restore();
+          if (startBlock >= 0 && document.fonts && document.fonts.status !== 'loaded') {
+            const chapterAtStart = ACTIVE_CHAPTER_INDEX;
+            document.fonts.ready.then(() => {
+              if (isReaderOpen() && ACTIVE_CHAPTER_INDEX === chapterAtStart && novel.lastReadBlock === startBlock) restore();
+            });
+          }
         }));
       }
     }
@@ -2385,6 +2700,7 @@
     // --- TYPOGRAPHY AND LOOK CUSTOMIZATION ---
     function toggleReaderMenu() {
       const panel = document.getElementById('reader-settings-panel');
+      document.getElementById('reader-search-panel').classList.add('hidden');
       const overlay = document.getElementById('reader-overlay');
       
       if (panel.classList.contains('hidden')) {
@@ -2399,6 +2715,7 @@
 
     function closeReaderOverlays() {
       document.getElementById('reader-settings-panel').classList.add('hidden');
+      document.getElementById('reader-search-panel').classList.add('hidden');
       document.getElementById('toc-sidebar').classList.add('transform', 'translate-x-full');
       document.getElementById('reader-overlay').classList.add('hidden');
     }
@@ -2406,35 +2723,44 @@
     function adjustFontSize(amount) {
       let currentSize = Number(READING_SETTINGS.fontSize) || DEFAULT_READING_SETTINGS.fontSize;
       currentSize = Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, currentSize + amount));
-      READING_SETTINGS.fontSize = currentSize;
-      
-      applyReadingSettings();
+      keepReaderPosition(() => {
+        READING_SETTINGS.fontSize = currentSize;
+        applyReadingSettings();
+      });
       saveToLocalStorage();
     }
 
     function adjustLineHeight(amount) {
       const next = Math.round((getLineHeight() + amount) * 10) / 10;
-      READING_SETTINGS.lineHeight = Math.min(LINE_HEIGHT_MAX, Math.max(LINE_HEIGHT_MIN, next));
-      applyReadingSettings();
+      keepReaderPosition(() => {
+        READING_SETTINGS.lineHeight = Math.min(LINE_HEIGHT_MAX, Math.max(LINE_HEIGHT_MIN, next));
+        applyReadingSettings();
+      });
       saveToLocalStorage();
     }
 
     function changeReaderFont(fontType) {
-      READING_SETTINGS.fontFamily = normalizeReaderFont(fontType);
-      applyReadingSettings();
+      keepReaderPosition(() => {
+        READING_SETTINGS.fontFamily = normalizeReaderFont(fontType);
+        applyReadingSettings();
+      });
       saveToLocalStorage();
     }
 
     // Width setup
     function changeReaderWidth(width) {
-      READING_SETTINGS.width = width;
-      applyReadingSettings();
+      keepReaderPosition(() => {
+        READING_SETTINGS.width = width;
+        applyReadingSettings();
+      });
       saveToLocalStorage();
     }
 
     function changeTextAlign(align) {
-      READING_SETTINGS.textAlign = align;
-      applyReadingSettings();
+      keepReaderPosition(() => {
+        READING_SETTINGS.textAlign = align;
+        applyReadingSettings();
+      });
       saveToLocalStorage();
     }
 
@@ -2505,6 +2831,19 @@
         }
       });
 
+      // Keep-awake toggle
+      const awakeBtn = document.getElementById('keep-awake-btn');
+      if (awakeBtn) {
+        const on = canWakeLock && READING_SETTINGS.keepAwake;
+        awakeBtn.innerText = on ? "เปิด" : "ปิด";
+        awakeBtn.setAttribute('aria-checked', String(on));
+        awakeBtn.disabled = !canWakeLock;
+        awakeBtn.className = on
+          ? "px-3 py-1 rounded-lg border text-[11px] font-semibold bg-blue-600 text-white"
+          : "px-3 py-1 rounded-lg border text-[11px] font-semibold" + (canWakeLock ? "" : " opacity-50");
+        document.getElementById('keep-awake-note').classList.toggle('hidden', canWakeLock);
+      }
+
       // UI button width feedback
       const widthBtns = {
         narrow: document.getElementById('width-btn-narrow'),
@@ -2524,6 +2863,221 @@
         }
       });
     }
+
+    // --- SEARCH IN CHAPTER / NOVEL ---
+    // Matches are found in the reader-visible text (markdown symbols removed), block by block, so
+    // a hit maps straight to the rendered paragraph with the same index.
+    const SEARCH_MAX_RESULTS = 200;
+    let readerSearchScope = 'chapter';
+    let readerSearchTimer = null;
+
+    function chapterPlainBlocks(content) {
+      return String(content ?? "").split(/\n+/)
+        .filter(raw => raw.trim())
+        .map(raw => markdownInlineToPlain(parseMarkdownLine(raw).text));
+    }
+
+    function toggleReaderSearch() {
+      const panel = document.getElementById('reader-search-panel');
+      const overlay = document.getElementById('reader-overlay');
+      document.getElementById('reader-settings-panel').classList.add('hidden');
+      document.getElementById('toc-sidebar').classList.add('translate-x-full');
+      if (panel.classList.contains('hidden')) {
+        panel.classList.remove('hidden');
+        overlay.classList.remove('hidden');
+        setReaderHeaderVisibility(true);
+        setReaderSearchScope(readerSearchScope);
+        const input = document.getElementById('reader-search-input');
+        input.focus();
+        input.select();
+      } else {
+        panel.classList.add('hidden');
+        overlay.classList.add('hidden');
+      }
+    }
+
+    function setReaderSearchScope(scope) {
+      readerSearchScope = scope === 'novel' ? 'novel' : 'chapter';
+      ['chapter', 'novel'].forEach(k => {
+        const btn = document.getElementById(`search-scope-${k}`);
+        const on = k === readerSearchScope;
+        btn.className = "py-1.5 rounded border" + (on ? " bg-blue-600 text-white font-semibold" : "");
+        btn.setAttribute('aria-checked', String(on));
+      });
+      runReaderSearch();
+    }
+
+    function scheduleReaderSearch() {
+      clearTimeout(readerSearchTimer);
+      readerSearchTimer = setTimeout(runReaderSearch, 250);
+    }
+
+    function runReaderSearch() {
+      const novel = NOVELS[ACTIVE_NOVEL_INDEX];
+      const query = document.getElementById('reader-search-input').value.trim();
+      const summary = document.getElementById('reader-search-summary');
+      const list = document.getElementById('reader-search-results');
+      list.innerHTML = "";
+      if (!novel || !query) {
+        summary.innerText = "";
+        return;
+      }
+      const needle = query.toLowerCase();
+      const chapterIdxs = readerSearchScope === 'novel'
+        ? novel.chapters.map((_, i) => i)
+        : [ACTIVE_CHAPTER_INDEX];
+      const results = [];
+      let total = 0;
+      for (const cIdx of chapterIdxs) {
+        const blocks = chapterPlainBlocks(novel.chapters[cIdx].content);
+        blocks.forEach((text, bIdx) => {
+          const hay = text.toLowerCase();
+          let from = 0, nth = 0, pos;
+          while ((pos = hay.indexOf(needle, from)) !== -1) {
+            total++;
+            if (results.length < SEARCH_MAX_RESULTS) results.push({ cIdx, bIdx, nth, pos, text });
+            nth++;
+            from = pos + needle.length;
+          }
+        });
+      }
+      summary.innerText = total === 0
+        ? "ไม่พบคำที่ค้นหา"
+        : `พบ ${formatNumber(total)} ตำแหน่ง` + (total > results.length ? ` (แสดง ${results.length} รายการแรก)` : "");
+
+      results.forEach(r => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = "w-full text-left px-2 py-2 hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition";
+        if (readerSearchScope === 'novel') {
+          const head = document.createElement('span');
+          head.className = "block text-[10px] font-bold mb-0.5";
+          head.style.color = "var(--accent)";
+          head.textContent = markdownInlineToPlain(novel.chapters[r.cIdx].title);
+          item.appendChild(head);
+        }
+        // Snippet around the hit, built with text nodes (chapter text is never treated as HTML)
+        const start = Math.max(0, r.pos - 30);
+        const end = Math.min(r.text.length, r.pos + needle.length + 50);
+        const snippet = document.createElement('span');
+        snippet.className = "block leading-relaxed";
+        snippet.appendChild(document.createTextNode((start > 0 ? "…" : "") + r.text.slice(start, r.pos)));
+        const mark = document.createElement('mark');
+        mark.textContent = r.text.slice(r.pos, r.pos + needle.length);
+        snippet.appendChild(mark);
+        snippet.appendChild(document.createTextNode(r.text.slice(r.pos + needle.length, end) + (end < r.text.length ? "…" : "")));
+        item.appendChild(snippet);
+        item.onclick = () => jumpToSearchHit(r.cIdx, r.bIdx, r.nth, query);
+        list.appendChild(item);
+      });
+    }
+
+    function jumpToSearchHit(cIdx, bIdx, nth, query) {
+      const novel = NOVELS[ACTIVE_NOVEL_INDEX];
+      if (!novel) return;
+      closeReaderOverlays();
+      if (cIdx !== ACTIVE_CHAPTER_INDEX) {
+        ACTIVE_CHAPTER_INDEX = cIdx;
+        renderActiveChapter();
+      }
+      // After layout: put the paragraph a little below the header and mark the hit
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const el = document.getElementById('reader-paragraphs').children[bIdx];
+        if (!el) return;
+        restoreReaderScroll(() => {
+          scrollToReaderAnchor({ block: bIdx, frac: 0 });
+          window.scrollBy(0, -48);
+        });
+        novel.lastReadBlock = bIdx;
+        novel.lastReadBlockFrac = 0;
+        scheduleProgressSave();
+        highlightSearchHit(el, query, nth);
+      }));
+    }
+
+    // Highlight the nth occurrence of query inside a rendered block
+    function highlightSearchHit(el, query, nth) {
+      el.classList.remove('search-flash');
+      void el.offsetWidth; // restart the animation
+      el.classList.add('search-flash');
+      if (!(window.CSS && CSS.highlights && window.Highlight)) return;
+      const nodes = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        // List markers ("•", "1.") are not part of the searchable text
+        if (!walker.currentNode.parentElement.closest('.md-li-marker')) nodes.push(walker.currentNode);
+      }
+      const full = nodes.map(n => n.data).join('').toLowerCase();
+      const needle = query.toLowerCase();
+      let pos = -1, from = 0;
+      for (let i = 0; i <= nth; i++) {
+        pos = full.indexOf(needle, from);
+        if (pos === -1) return;
+        from = pos + needle.length;
+      }
+      // Map the character range back onto text nodes
+      const locate = (offset) => {
+        let acc = 0;
+        for (const n of nodes) {
+          if (offset <= acc + n.data.length) return [n, offset - acc];
+          acc += n.data.length;
+        }
+        return null;
+      };
+      const a = locate(pos), b = locate(pos + needle.length);
+      if (!a || !b) return;
+      const range = new Range();
+      range.setStart(a[0], a[1]);
+      range.setEnd(b[0], b[1]);
+      CSS.highlights.set('search-hit', new Highlight(range));
+    }
+
+    // --- KEEP SCREEN AWAKE (Wake Lock API) ---
+    const canWakeLock = 'wakeLock' in navigator;
+    let wakeLockSentinel = null;
+    let wakeLockBusy = false;
+
+    function wantWakeLock() {
+      return canWakeLock && READING_SETTINGS.keepAwake && isReaderOpen() && document.visibilityState === 'visible';
+    }
+
+    async function updateWakeLock() {
+      if (!canWakeLock || wakeLockBusy) return;
+      wakeLockBusy = true;
+      let failed = false;
+      try {
+        if (wantWakeLock() && !wakeLockSentinel) {
+          const sentinel = await navigator.wakeLock.request('screen');
+          wakeLockSentinel = sentinel;
+          // The browser drops the lock when the page is hidden; forget it so it is re-requested
+          sentinel.addEventListener('release', () => {
+            if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+          });
+        } else if (!wantWakeLock() && wakeLockSentinel) {
+          const sentinel = wakeLockSentinel;
+          wakeLockSentinel = null;
+          await sentinel.release();
+        }
+      } catch (e) {
+        // Refused (e.g. battery saver): reading still works, just without it. Don't retry in a loop.
+        failed = true;
+      } finally {
+        wakeLockBusy = false;
+      }
+      // The wanted state may have changed while the request was pending (e.g. reader closed)
+      if (!failed && wantWakeLock() !== !!wakeLockSentinel) updateWakeLock();
+    }
+
+    function toggleKeepAwake() {
+      if (!canWakeLock) return;
+      READING_SETTINGS.keepAwake = !READING_SETTINGS.keepAwake;
+      applyReadingSettings();
+      saveToLocalStorage();
+      updateWakeLock();
+      showToast(READING_SETTINGS.keepAwake ? "เปิดกันจอดับระหว่างอ่านแล้ว" : "ปิดกันจอดับแล้ว");
+    }
+
+    document.addEventListener('visibilitychange', updateWakeLock);
 
     // --- BOOKMARKS & PROGRESS LOGIC ---
     function toggleBookmark() {
@@ -2571,7 +3125,9 @@
       // Do not hide header if settings panel or TOC is open
       const panel = document.getElementById('reader-settings-panel');
       const toc = document.getElementById('toc-sidebar');
-      const isPanelOpen = panel && !panel.classList.contains('hidden');
+      const searchPanel = document.getElementById('reader-search-panel');
+      const isPanelOpen = (panel && !panel.classList.contains('hidden')) ||
+        (searchPanel && !searchPanel.classList.contains('hidden'));
       const isTOCOpen = toc && !toc.classList.contains('translate-x-full');
 
       if (!show && (isPanelOpen || isTOCOpen)) {
@@ -2714,7 +3270,10 @@
 
         const novel = NOVELS[ACTIVE_NOVEL_INDEX];
         if (novel && !isRestoringScroll) {
+          const anchor = getReaderAnchor();
           novel.lastReadProgress = progressPercent;
+          novel.lastReadBlock = anchor.block;
+          novel.lastReadBlockFrac = anchor.frac;
           scheduleProgressSave();
         }
       }
@@ -2728,6 +3287,8 @@
       const overlay = document.getElementById('reader-overlay');
 
       if (sidebar.classList.contains('translate-x-full')) {
+        document.getElementById('reader-search-panel').classList.add('hidden');
+        document.getElementById('reader-settings-panel').classList.add('hidden');
         sidebar.classList.remove('translate-x-full');
         overlay.classList.remove('hidden');
         renderTOC();
@@ -2856,6 +3417,8 @@
           ? [...new Set(inc.bookmarks.map(Number).filter(b => Number.isInteger(b) && b >= 0))]
           : [],
         lastReadAt: Number(inc.lastReadAt) || 0,
+        lastReadBlock: Number.isInteger(inc.lastReadBlock) ? inc.lastReadBlock : -1,
+        lastReadBlockFrac: Math.min(1, Math.max(0, Number(inc.lastReadBlockFrac) || 0)),
         chapters: inc.chapters.map(normalizeChapter).map((ch, idx) => ({
           title: ch.title || `ตอนที่ ${idx + 1}`,
           content: ch.content
