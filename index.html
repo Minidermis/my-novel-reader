@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Private Novel Reader - โปรแกรมอ่านนิยายส่วนตัว</title>
   <!-- Installable app (PWA): add to home screen, works offline via sw.js -->
   <link rel="manifest" href="manifest.webmanifest">
@@ -154,6 +154,11 @@
       transition: width 0.1s ease-out;
     }
 
+    /* iOS zooms into any focused field under 16px; with pinch zoom allowed, keep fields at 16px on phones */
+    @media (max-width: 768px) {
+      input, textarea, select { font-size: 16px !important; }
+    }
+
     /* Focus visible outline */
     *:focus-visible {
       outline: 2px solid var(--accent);
@@ -192,12 +197,12 @@
   
   <div class="app-container flex flex-col min-height-screen antialiased select-none md:select-text">
 
-    <!-- PASSWORD / PIN SHIELD (Local Privacy Feature) -->
     <!-- Covers the app until the library has loaded, so nothing can be added and then overwritten -->
     <div id="app-loading" class="fixed inset-0 z-40 flex items-center justify-center" aria-busy="true">
       <div id="app-loading-label" class="px-4 py-2 rounded-full border shadow text-sm font-semibold opacity-0 transition-opacity duration-300" style="background-color: var(--bg-card); border-color: var(--border-color); color: var(--text-muted);">กำลังโหลดคลังนิยาย…</div>
     </div>
 
+    <!-- PASSWORD / PIN SHIELD (Local Privacy Feature) -->
     <div id="pin-screen" class="fixed inset-0 bg-slate-900 text-white z-50 flex flex-col justify-center items-center px-6 hidden">
       <div class="max-w-md w-full text-center space-y-8">
         <div class="flex flex-col items-center">
@@ -231,7 +236,7 @@
           <button onclick="pressPin('9')" class="py-4 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 rounded-xl text-2xl font-semibold transition">9</button>
           <button onclick="clearPin()" class="py-4 text-slate-400 hover:text-white rounded-xl text-lg font-medium transition">ล้าง</button>
           <button onclick="pressPin('0')" class="py-4 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 rounded-xl text-2xl font-semibold transition">0</button>
-          <button onclick="backspacePin()" class="py-4 text-slate-400 hover:text-white rounded-xl flex items-center justify-center transition">
+          <button onclick="backspacePin()" aria-label="ลบตัวเลขล่าสุด" class="py-4 text-slate-400 hover:text-white rounded-xl flex items-center justify-center transition">
             <i data-lucide="delete" class="w-6 h-6"></i>
           </button>
         </div>
@@ -253,15 +258,15 @@
 
         <!-- Navigation Buttons -->
         <nav class="flex items-center space-x-1 md:space-x-2">
-          <button onclick="navigateTo('dashboard')" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition text-sm flex items-center gap-1.5 font-medium" title="ชั้นหนังสือ">
+          <button onclick="navigateTo('dashboard')" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition text-sm flex items-center gap-1.5 font-medium" title="ชั้นหนังสือ" aria-label="ชั้นหนังสือ">
             <i data-lucide="library" class="w-5 h-5"></i>
             <span class="hidden md:inline">ชั้นหนังสือ</span>
           </button>
-          <button onclick="navigateTo('import')" class="p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm flex items-center gap-1.5 font-medium" title="นำเข้านิยาย">
+          <button onclick="navigateTo('import')" class="p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm flex items-center gap-1.5 font-medium" title="นำเข้านิยาย" aria-label="นำเข้านิยาย">
             <i data-lucide="plus-circle" class="w-5 h-5"></i>
             <span>นำเข้าเนื้อหา</span>
           </button>
-          <button onclick="navigateTo('settings')" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition text-sm flex items-center gap-1.5 font-medium" title="การตั้งค่า">
+          <button onclick="navigateTo('settings')" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition text-sm flex items-center gap-1.5 font-medium" title="การตั้งค่า" aria-label="การตั้งค่า">
             <i data-lucide="settings" class="w-5 h-5"></i>
             <span class="hidden md:inline">ตั้งค่าความเป็นส่วนตัว</span>
           </button>
@@ -417,10 +422,10 @@
                 <div>
                   <label class="block text-xs font-bold uppercase mb-1.5 tracking-wider" style="color: var(--text-muted)">โทนสีของหน้าปก</label>
                   <div class="grid grid-cols-4 gap-2">
-                    <button onclick="selectCoverColor('blue')" class="color-picker-btn h-9 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 border-2 border-white ring-2 ring-blue-500" data-color="blue"></button>
-                    <button onclick="selectCoverColor('amber')" class="color-picker-btn h-9 rounded-lg bg-gradient-to-br from-amber-500 to-orange-600 border-2 border-transparent hover:border-white transition" data-color="amber"></button>
-                    <button onclick="selectCoverColor('emerald')" class="color-picker-btn h-9 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 border-2 border-transparent hover:border-white transition" data-color="emerald"></button>
-                    <button onclick="selectCoverColor('purple')" class="color-picker-btn h-9 rounded-lg bg-gradient-to-br from-purple-500 to-pink-600 border-2 border-transparent hover:border-white transition" data-color="purple"></button>
+                    <button onclick="selectCoverColor('blue')" aria-label="ปกสีน้ำเงิน" aria-pressed="true" class="color-picker-btn h-9 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 border-2 border-white ring-2 ring-blue-500" data-color="blue"></button>
+                    <button onclick="selectCoverColor('amber')" aria-label="ปกสีส้ม" aria-pressed="false" class="color-picker-btn h-9 rounded-lg bg-gradient-to-br from-amber-500 to-orange-600 border-2 border-transparent hover:border-white transition" data-color="amber"></button>
+                    <button onclick="selectCoverColor('emerald')" aria-label="ปกสีเขียว" aria-pressed="false" class="color-picker-btn h-9 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 border-2 border-transparent hover:border-white transition" data-color="emerald"></button>
+                    <button onclick="selectCoverColor('purple')" aria-label="ปกสีม่วง" aria-pressed="false" class="color-picker-btn h-9 rounded-lg bg-gradient-to-br from-purple-500 to-pink-600 border-2 border-transparent hover:border-white transition" data-color="purple"></button>
                   </div>
                 </div>
               </div>
@@ -460,7 +465,7 @@
                 <!-- Split mode settings -->
                 <div class="flex items-center gap-2 text-xs">
                   <span class="font-medium text-gray-500">แยกบทด้วยคำว่า:</span>
-                  <select id="import-split-keyword" class="px-2 py-1 rounded border bg-transparent font-medium" style="border-color: var(--border-color)">
+                  <select id="import-split-keyword" onchange="invalidateImportPreview()" class="px-2 py-1 rounded border bg-transparent font-medium" style="border-color: var(--border-color)">
                     <option value="auto">ตรวจจับอัตโนมัติ</option>
                     <option value="บทที่">บทที่</option>
                     <option value="ตอนที่">ตอนที่</option>
@@ -472,7 +477,7 @@
 
               <!-- Main Content Input -->
               <div class="space-y-2 flex-grow">
-                <textarea id="import-raw-content" placeholder="คัดลอกเนื้อหาทั้งหมดใน Google Docs ของคุณ แล้วมาวางที่นี่ได้เลย..." class="w-full h-80 lg:h-96 px-4 py-3 rounded-xl border focus:ring-2 focus:ring-blue-500 focus:outline-none bg-transparent text-sm leading-relaxed" style="border-color: var(--border-color)"></textarea>
+                <textarea id="import-raw-content" oninput="invalidateImportPreview()" placeholder="คัดลอกเนื้อหาทั้งหมดใน Google Docs ของคุณ แล้วมาวางที่นี่ได้เลย..." class="w-full h-80 lg:h-96 px-4 py-3 rounded-xl border focus:ring-2 focus:ring-blue-500 focus:outline-none bg-transparent text-sm leading-relaxed" style="border-color: var(--border-color)"></textarea>
               </div>
 
               <!-- Parse Actions -->
@@ -516,7 +521,7 @@
             <div class="max-w-3xl mx-auto px-4 py-2.5 flex items-center justify-between">
               
               <div class="flex items-center gap-2">
-                <button onclick="exitReader()" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition" title="กลับหน้าแรก">
+                <button onclick="exitReader()" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition" title="กลับหน้าแรก" aria-label="กลับหน้าแรก">
                   <i data-lucide="arrow-left" class="w-5 h-5"></i>
                 </button>
                 <div>
@@ -527,16 +532,16 @@
 
               <!-- Quick Reading Setting Buttons -->
               <div class="flex items-center space-x-1.5">
-                <button onclick="toggleReaderMenu()" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition" title="ปรับแต่งอักษรและหน้าจอ">
+                <button onclick="toggleReaderMenu()" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition" title="ปรับแต่งอักษรและหน้าจอ" aria-label="ปรับแต่งอักษรและหน้าจอ">
                   <i data-lucide="type" class="w-5 h-5"></i>
                 </button>
                 <button onclick="toggleReaderSearch()" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition" title="ค้นหาข้อความ" aria-label="ค้นหาข้อความ">
                   <i data-lucide="search" class="w-5 h-5"></i>
                 </button>
-                <button onclick="toggleBookmark()" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition" title="บุ๊กมาร์กหน้านี้">
+                <button onclick="toggleBookmark()" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition" title="บุ๊กมาร์กหน้านี้" aria-label="บุ๊กมาร์กหน้านี้">
                   <i id="bookmark-icon" data-lucide="bookmark" class="w-5 h-5"></i>
                 </button>
-                <button onclick="toggleTOC()" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition" title="สารบัญ">
+                <button onclick="toggleTOC()" class="p-2 hover:bg-opacity-10 hover:bg-black rounded-lg transition" title="สารบัญ" aria-label="สารบัญ">
                   <i data-lucide="menu" class="w-5 h-5"></i>
                 </button>
               </div>
@@ -556,7 +561,7 @@
                 <i data-lucide="list" class="w-5 h-5 text-blue-600"></i>
                 <span>สารบัญบทเรียน</span>
               </h3>
-              <button onclick="toggleTOC()" class="p-1.5 hover:bg-opacity-10 hover:bg-black rounded-lg transition">
+              <button onclick="toggleTOC()" class="p-1.5 hover:bg-opacity-10 hover:bg-black rounded-lg transition" aria-label="ปิดสารบัญ">
                 <i data-lucide="x" class="w-5 h-5"></i>
               </button>
             </div>
@@ -607,9 +612,9 @@
             <div class="space-y-2">
               <label class="block text-[10px] font-bold uppercase tracking-wider" style="color: var(--text-muted)">ระยะห่างระหว่างบรรทัด</label>
               <div class="flex items-center justify-between gap-2">
-                <button onclick="adjustLineHeight(-0.1)" class="px-3 py-1.5 rounded-lg border text-xs font-semibold flex-1 text-center" style="background-color: var(--bg-app); border-color: var(--border-color)" title="ลดระยะบรรทัด">ชิดขึ้น</button>
+                <button onclick="adjustLineHeight(-0.1)" class="px-3 py-1.5 rounded-lg border text-xs font-semibold flex-1 text-center" style="background-color: var(--bg-app); border-color: var(--border-color)" title="ลดระยะบรรทัด" aria-label="ลดระยะบรรทัด">ชิดขึ้น</button>
                 <span id="current-line-height-label" class="text-sm font-bold">1.6</span>
-                <button onclick="adjustLineHeight(0.1)" class="px-3 py-1.5 rounded-lg border text-xs font-semibold flex-1 text-center" style="background-color: var(--bg-app); border-color: var(--border-color)" title="เพิ่มระยะบรรทัด">ห่างขึ้น</button>
+                <button onclick="adjustLineHeight(0.1)" class="px-3 py-1.5 rounded-lg border text-xs font-semibold flex-1 text-center" style="background-color: var(--bg-app); border-color: var(--border-color)" title="เพิ่มระยะบรรทัด" aria-label="เพิ่มระยะบรรทัด">ห่างขึ้น</button>
               </div>
             </div>
 
@@ -635,10 +640,10 @@
             <div class="space-y-2">
               <label class="block text-[10px] font-bold uppercase tracking-wider" style="color: var(--text-muted)">ธีมการอ่าน</label>
               <div class="grid grid-cols-4 gap-1.5 text-xs">
-                <button onclick="switchTheme('light')" class="py-2.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold text-center hover:scale-105 transition" title="สว่าง"></button>
-                <button onclick="switchTheme('sepia')" class="py-2.5 rounded-lg border border-amber-300 bg-[#fdf6e3] text-[#5b4636] font-semibold text-center hover:scale-105 transition" title="ถนอมสายตา"></button>
-                <button onclick="switchTheme('dark')" class="py-2.5 rounded-lg border border-slate-700 bg-[#1f2937] text-gray-200 font-semibold text-center hover:scale-105 transition" title="มืด"></button>
-                <button onclick="switchTheme('midnight')" class="py-2.5 rounded-lg border border-purple-950 bg-[#090d16] text-purple-200 font-semibold text-center hover:scale-105 transition" title="ราตรี"></button>
+                <button onclick="switchTheme('light')" data-theme-btn="light" aria-pressed="false" class="py-2.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold text-center hover:scale-105 transition" title="สว่าง" aria-label="สว่าง"></button>
+                <button onclick="switchTheme('sepia')" data-theme-btn="sepia" aria-pressed="false" class="py-2.5 rounded-lg border border-amber-300 bg-[#fdf6e3] text-[#5b4636] font-semibold text-center hover:scale-105 transition" title="ถนอมสายตา" aria-label="ถนอมสายตา"></button>
+                <button onclick="switchTheme('dark')" data-theme-btn="dark" aria-pressed="false" class="py-2.5 rounded-lg border border-slate-700 bg-[#1f2937] text-gray-200 font-semibold text-center hover:scale-105 transition" title="มืด" aria-label="มืด"></button>
+                <button onclick="switchTheme('midnight')" data-theme-btn="midnight" aria-pressed="false" class="py-2.5 rounded-lg border border-purple-950 bg-[#090d16] text-purple-200 font-semibold text-center hover:scale-105 transition" title="ราตรี" aria-label="ราตรี"></button>
               </div>
             </div>
 
@@ -646,19 +651,19 @@
             <div class="space-y-2">
               <label class="block text-[10px] font-bold uppercase tracking-wider" style="color: var(--text-muted)">การจัดแนวข้อความ</label>
               <div class="grid grid-cols-4 gap-1 text-[10px]">
-                <button onclick="changeTextAlign('left')" id="align-btn-left" class="py-1.5 rounded border flex flex-col items-center justify-center gap-0.5 font-medium transition" title="ชิดซ้าย">
+                <button onclick="changeTextAlign('left')" id="align-btn-left" class="py-1.5 rounded border flex flex-col items-center justify-center gap-0.5 font-medium transition" title="ชิดซ้าย" aria-label="ชิดซ้าย">
                   <i data-lucide="align-left" class="w-3.5 h-3.5"></i>
                   <span>ชิดซ้าย</span>
                 </button>
-                <button onclick="changeTextAlign('center')" id="align-btn-center" class="py-1.5 rounded border flex flex-col items-center justify-center gap-0.5 font-medium transition" title="กึ่งกลาง">
+                <button onclick="changeTextAlign('center')" id="align-btn-center" class="py-1.5 rounded border flex flex-col items-center justify-center gap-0.5 font-medium transition" title="กึ่งกลาง" aria-label="กึ่งกลาง">
                   <i data-lucide="align-center" class="w-3.5 h-3.5"></i>
                   <span>กึ่งกลาง</span>
                 </button>
-                <button onclick="changeTextAlign('right')" id="align-btn-right" class="py-1.5 rounded border flex flex-col items-center justify-center gap-0.5 font-medium transition" title="ชิดขวา">
+                <button onclick="changeTextAlign('right')" id="align-btn-right" class="py-1.5 rounded border flex flex-col items-center justify-center gap-0.5 font-medium transition" title="ชิดขวา" aria-label="ชิดขวา">
                   <i data-lucide="align-right" class="w-3.5 h-3.5"></i>
                   <span>ชิดขวา</span>
                 </button>
-                <button onclick="changeTextAlign('justify')" id="align-btn-justify" class="py-1.5 rounded border flex flex-col items-center justify-center gap-0.5 font-medium transition" title="กระจายเต็ม">
+                <button onclick="changeTextAlign('justify')" id="align-btn-justify" class="py-1.5 rounded border flex flex-col items-center justify-center gap-0.5 font-medium transition" title="กระจายเต็ม" aria-label="กระจายเต็ม">
                   <i data-lucide="align-justify" class="w-3.5 h-3.5"></i>
                   <span>กระจาย</span>
                 </button>
@@ -743,10 +748,10 @@
           </div>
 
           <div id="reader-scroll-controls" class="fixed right-4 bottom-24 z-30 flex flex-col gap-2 transition-all duration-300 opacity-0 pointer-events-none">
-            <button onclick="scrollToTop()" class="p-2.5 rounded-full shadow-md border backdrop-blur-md transition-all duration-200 active:scale-90 flex items-center justify-center hover:opacity-100" style="background-color: var(--bg-card); border-color: var(--border-color); color: var(--text-main);" title="ไปบนสุด">
+            <button onclick="scrollToTop()" class="p-2.5 rounded-full shadow-md border backdrop-blur-md transition-all duration-200 active:scale-90 flex items-center justify-center hover:opacity-100" style="background-color: var(--bg-card); border-color: var(--border-color); color: var(--text-main);" title="ไปบนสุด" aria-label="ไปบนสุด">
               <i data-lucide="chevron-up" class="w-5 h-5"></i>
             </button>
-            <button onclick="scrollToBottom()" class="p-2.5 rounded-full shadow-md border backdrop-blur-md transition-all duration-200 active:scale-90 flex items-center justify-center hover:opacity-100" style="background-color: var(--bg-card); border-color: var(--border-color); color: var(--text-main);" title="ไปล่างสุด">
+            <button onclick="scrollToBottom()" class="p-2.5 rounded-full shadow-md border backdrop-blur-md transition-all duration-200 active:scale-90 flex items-center justify-center hover:opacity-100" style="background-color: var(--bg-card); border-color: var(--border-color); color: var(--text-main);" title="ไปล่างสุด" aria-label="ไปล่างสุด">
               <i data-lucide="chevron-down" class="w-5 h-5"></i>
             </button>
           </div>
@@ -1969,10 +1974,10 @@
 
             <div class="flex items-center justify-between gap-2 pt-1">
               <div class="flex items-center gap-1">
-                <button onclick="deleteNovel(event, ${nIndex})" class="p-2 hover:bg-rose-500/10 text-rose-500 rounded-lg transition" title="ลบนิยายเรื่องนี้">
+                <button onclick="deleteNovel(event, ${nIndex})" class="p-2 hover:bg-rose-500/10 text-rose-500 rounded-lg transition" title="ลบนิยายเรื่องนี้" aria-label="ลบนิยายเรื่องนี้">
                   <i data-lucide="trash-2" class="w-[18px] h-[18px]"></i>
                 </button>
-                <button onclick="openNovelManager(event, ${nIndex})" class="p-2 hover:bg-indigo-500/10 text-indigo-600 rounded-lg transition" title="จัดการตอนและเนื้อหา">
+                <button onclick="openNovelManager(event, ${nIndex})" class="p-2 hover:bg-indigo-500/10 text-indigo-600 rounded-lg transition" title="จัดการตอนและเนื้อหา" aria-label="จัดการตอนและเนื้อหา">
                   <i data-lucide="edit-3" class="w-[18px] h-[18px]"></i>
                 </button>
               </div>
@@ -2058,6 +2063,14 @@
     // Inline: ***bold italic***, **bold**, __bold__, *italic*, _italic_, ~~strike~~, `code`,
     //         [text](https://...), and \* style escapes to show a symbol literally.
     // Block (one per line): # headings, > quote, --- / *** / ___ scene break, - * + bullets, 1. numbered.
+    // "_italic_" must not start inside a word (snake_case). That needs a lookbehind, which Safari
+    // only supports from 16.4: written as a string and only used when the browser accepts it, so
+    // older iPhones still parse this script (they just also italicise _ inside words).
+    const SUPPORTS_LOOKBEHIND = (() => {
+      try { new RegExp('(?<!a)b'); return true; } catch (e) { return false; }
+    })();
+    const MD_UNDERSCORE_ITALIC = (SUPPORTS_LOOKBEHIND ? '(?<![A-Za-z0-9_])' : '') +
+      '_(?=[^\\s_])([\\s\\S]*?[^\\s_])_(?![A-Za-z0-9_])';
     const MD_INLINE_SOURCE = [
       /\\([\\`*_~\[\]()#>+\-.!|])/.source,                         // 1: escaped char
       /`([^`\n]+)`/.source,                                        // 2: code
@@ -2066,9 +2079,23 @@
       /__(?=\S)([\s\S]*?\S)__/.source,                               // 5: bold __
       /~~(?=\S)([\s\S]*?\S)~~/.source,                               // 6: strike
       /\*(?=[^\s*])([\s\S]*?[^\s*])\*/.source,                       // 7: italic *
-      /(?<![A-Za-z0-9_])_(?=[^\s_])([\s\S]*?[^\s_])_(?![A-Za-z0-9_])/.source, // 8: italic _
+      MD_UNDERSCORE_ITALIC,                                          // 8: italic _
       /\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/.source           // 9,10: link (one level of parens in URL)
     ].join('|');
+
+    // Next inline match. Without lookbehind support, an "_" that follows a letter/digit (inside a
+    // word) is skipped here instead, so old browsers render the same as new ones.
+    function nextInlineMatch(re, text) {
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        if (!SUPPORTS_LOOKBEHIND && m[8] !== undefined && m.index > 0 && /[A-Za-z0-9_]/.test(text[m.index - 1])) {
+          re.lastIndex = m.index + 1;
+          continue;
+        }
+        return m;
+      }
+      return null;
+    }
 
     function appendMarkdownInline(parent, text) {
       const re = new RegExp(MD_INLINE_SOURCE, 'g');
@@ -2079,7 +2106,7 @@
         appendMarkdownInline(el, inner);
         return el;
       };
-      while ((m = re.exec(text)) !== null) {
+      while ((m = nextInlineMatch(re, text)) !== null) {
         if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
         let node;
         if (m[1] !== undefined) {
@@ -2116,13 +2143,17 @@
     // Same rules as appendMarkdownInline, but returns plain text (string-only, fast enough for
     // counting whole libraries)
     function markdownInlineToPlain(text) {
+      const str = String(text ?? "");
       const re = new RegExp(MD_INLINE_SOURCE, 'g');
-      return String(text ?? "").replace(re, (...m) => {
-        if (m[1] !== undefined) return m[1];
-        if (m[2] !== undefined) return m[2];
-        const inner = [m[3], m[4], m[5], m[6], m[7], m[8], m[9]].find(v => v !== undefined);
-        return markdownInlineToPlain(inner ?? "");
-      });
+      let out = "", last = 0, m;
+      while ((m = nextInlineMatch(re, str)) !== null) {
+        out += str.slice(last, m.index);
+        if (m[1] !== undefined) out += m[1];
+        else if (m[2] !== undefined) out += m[2];
+        else out += markdownInlineToPlain([m[3], m[4], m[5], m[6], m[7], m[8], m[9]].find(v => v !== undefined) ?? "");
+        last = re.lastIndex;
+      }
+      return out + str.slice(last);
     }
 
     function parseMarkdownLine(line) {
@@ -2272,10 +2303,10 @@
             <span class="text-[10px]" style="color: var(--text-muted)">${formatNumber(chapterCharCount(ch.content))} ตัวอักษร</span>
           </div>
           <div class="flex items-center gap-1">
-            <button onclick="openChapterEditor(${idx})" class="p-1.5 hover:bg-indigo-500/10 text-indigo-600 rounded-lg transition" title="แก้ไขเนื้อหาตอนนี้">
+            <button onclick="openChapterEditor(${idx})" class="p-1.5 hover:bg-indigo-500/10 text-indigo-600 rounded-lg transition" title="แก้ไขเนื้อหาตอนนี้" aria-label="แก้ไขเนื้อหาตอนนี้">
               <i data-lucide="edit-2" class="w-4 h-4"></i>
             </button>
-            <button onclick="deleteChapter(${idx})" class="p-1.5 hover:bg-rose-500/10 text-rose-500 rounded-lg transition" title="ลบตอนนี้">
+            <button onclick="deleteChapter(${idx})" class="p-1.5 hover:bg-rose-500/10 text-rose-500 rounded-lg transition" title="ลบตอนนี้" aria-label="ลบตอนนี้">
               <i data-lucide="trash-2" class="w-4 h-4"></i>
             </button>
           </div>
@@ -2656,6 +2687,7 @@
       
       // Update UI active indicator
       document.querySelectorAll('.color-picker-btn').forEach(btn => {
+        btn.setAttribute('aria-pressed', String(btn.getAttribute('data-color') === color));
         if (btn.getAttribute('data-color') === color) {
           btn.classList.add('ring-2', 'ring-blue-500', 'border-white');
           btn.classList.remove('border-transparent');
@@ -2680,6 +2712,17 @@
         event.target.value = "";
       };
       reader.readAsText(file);
+    }
+
+    // The text or the split keyword changed after a preview: the preview no longer matches what
+    // would be saved, so drop it and ask for a new one before saving.
+    function invalidateImportPreview() {
+      if (TEMP_PREVIEW_CHAPTERS.length === 0 && !TEMP_IMPORTED_NOVELS) return;
+      TEMP_PREVIEW_CHAPTERS = [];
+      TEMP_IMPORTED_NOVELS = null;
+      document.getElementById('parse-preview-container').classList.add('hidden');
+      document.getElementById('save-novel-btn').setAttribute('disabled', 'true');
+      showToast("เนื้อหาเปลี่ยนแล้ว กด 'พรีวิวและตรวจสอบบทเรียน' อีกครั้งก่อนบันทึก");
     }
 
     function parseAndPreviewContent() {
@@ -2721,9 +2764,10 @@
           if (list.length > 0) {
             TEMP_IMPORTED_NOVELS = list;
             const first = list[0];
-            document.getElementById('import-title').value = first.title ? String(first.title) : "";
-            document.getElementById('import-author').value = first.author ? String(first.author) : "";
-            document.getElementById('import-description').value = first.description ? String(first.description) : "";
+            // Only fields the file provides: keep what the user already typed otherwise
+            if (first.title) document.getElementById('import-title').value = String(first.title);
+            if (first.author) document.getElementById('import-author').value = String(first.author);
+            if (first.description) document.getElementById('import-description').value = String(first.description);
             if (first.coverColor) selectCoverColor(first.coverColor);
 
             TEMP_PREVIEW_CHAPTERS = first.chapters;
@@ -3313,6 +3357,11 @@
           : "px-3 py-1 rounded-lg border text-[11px] font-semibold" + (canWakeLock ? "" : " opacity-50");
         document.getElementById('keep-awake-note').classList.toggle('hidden', canWakeLock);
       }
+
+      // Selected theme swatch
+      document.querySelectorAll('[data-theme-btn]').forEach(btn => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.themeBtn === READING_SETTINGS.theme));
+      });
 
       // Auto next chapter toggle
       const autoNextBtn = document.getElementById('auto-next-btn');
@@ -4049,6 +4098,11 @@
     }
 
     function exportDatabase() {
+      if (NOVEL_STORAGE_BROKEN || !LIBRARY_LOADED) {
+        // NOVELS is empty here: a backup now would look valid but hold no novels
+        alert("ยังสำรองข้อมูลไม่ได้ เพราะยังเปิดคลังนิยายไม่สำเร็จ\n\nกรุณาปิดแล้วเปิดแอปใหม่ เมื่อนิยายแสดงในชั้นหนังสือแล้วจึงดาวน์โหลดไฟล์สำรอง");
+        return;
+      }
       // A Blob URL instead of a data: URL: multi-MB libraries overflow data: URL limits (iOS Safari)
       const blob = new Blob([JSON.stringify({ novels: NOVELS, pinSetting: PIN_SETTING })], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
