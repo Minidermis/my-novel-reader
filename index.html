@@ -1030,7 +1030,11 @@
       try {
         const storedNovels = localStorage.getItem('pnr_novels');
         if (storedNovels) {
-          NOVELS = JSON.parse(storedNovels);
+          const parsedNovels = JSON.parse(storedNovels);
+          // Corrupted or foreign data must not take the whole app down
+          NOVELS = Array.isArray(parsedNovels)
+            ? parsedNovels.filter(n => n && typeof n === 'object' && Array.isArray(n.chapters))
+            : [];
         } else {
           NOVELS = [];
         }
@@ -1340,10 +1344,10 @@
             <div class="flex items-center justify-between gap-2 pt-1">
               <div class="flex items-center gap-1">
                 <button onclick="deleteNovel(event, ${nIndex})" class="p-2 hover:bg-rose-500/10 text-rose-500 rounded-lg transition" title="ลบนิยายเรื่องนี้">
-                  <i data-lucide="trash-2" class="w-4.5 h-4.5"></i>
+                  <i data-lucide="trash-2" class="w-[18px] h-[18px]"></i>
                 </button>
                 <button onclick="openNovelManager(event, ${nIndex})" class="p-2 hover:bg-indigo-500/10 text-indigo-600 rounded-lg transition" title="จัดการตอนและเนื้อหา">
-                  <i data-lucide="edit-3" class="w-4.5 h-4.5"></i>
+                  <i data-lucide="edit-3" class="w-[18px] h-[18px]"></i>
                 </button>
               </div>
 
@@ -1550,8 +1554,18 @@
     }
 
     // Characters a reader actually sees (markdown symbols excluded); used for every count in the UI
+    // Cached by content string: the TOC and library re-count every chapter on each render, and a
+    // markdown pass over a whole long novel is too slow to repeat on every chapter change.
+    const CHAR_COUNT_CACHE = new Map();
     function chapterCharCount(content) {
-      return markdownToPlainText(content).length;
+      const key = String(content ?? "");
+      let n = CHAR_COUNT_CACHE.get(key);
+      if (n === undefined) {
+        n = markdownToPlainText(key).length;
+        if (CHAR_COUNT_CACHE.size >= 20000) CHAR_COUNT_CACHE.clear(); // drop stale (edited) entries
+        CHAR_COUNT_CACHE.set(key, n);
+      }
+      return n;
     }
 
     // A chapter-heading candidate line with markdown wrappers removed:
@@ -1698,7 +1712,7 @@
         const trimmed = line.trim();
         const heading = cleanHeadingLine(trimmed);
         if (trimmed !== "" && matchesKeyword(heading)) {
-          if (chapters.length === 0 && !currentTitle && titleOnlyPreface(currentParagraphs)) {
+          if (chapters.length === 0 && titleOnlyPreface(currentParagraphs)) {
             currentParagraphs = []; // "# ชื่อเรื่อง" above the first chapter: not a chapter of its own
           }
           if (currentParagraphs.length > 0) {
@@ -1898,6 +1912,7 @@
     }
 
     let TEMP_IMPORTED_NOVELS = null;
+    let lastAutoImportTitle = ""; // title taken from a .md "# ชื่อเรื่อง" line, may be replaced
 
     function handleDirectImportFile(event) {
       const file = event.target.files[0];
@@ -2020,7 +2035,11 @@
             : null;
           if (prefaceTitle) {
             const titleInput = document.getElementById('import-title');
-            if (!titleInput.value.trim()) titleInput.value = prefaceTitle;
+            // Fill an empty title, or replace one this code filled from an earlier file
+            if (!titleInput.value.trim() || titleInput.value === lastAutoImportTitle) {
+              titleInput.value = prefaceTitle;
+              lastAutoImportTitle = prefaceTitle;
+            }
             currentChapterParagraphs = [];
           }
           // If we had content in current chapter, save it first
@@ -2136,6 +2155,7 @@
 
       // Reset Form fields
       document.getElementById('import-title').value = "";
+      lastAutoImportTitle = "";
       document.getElementById('import-author').value = "";
       document.getElementById('import-description').value = "";
       document.getElementById('import-raw-content').value = "";
@@ -2729,16 +2749,16 @@
     }
 
     function exportDatabase() {
-      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({
-        novels: NOVELS,
-        pinSetting: PIN_SETTING
-      }));
+      // A Blob URL instead of a data: URL: multi-MB libraries overflow data: URL limits (iOS Safari)
+      const blob = new Blob([JSON.stringify({ novels: NOVELS, pinSetting: PIN_SETTING })], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
       const downloadAnchor = document.createElement('a');
-      downloadAnchor.setAttribute("href", dataStr);
+      downloadAnchor.setAttribute("href", url);
       downloadAnchor.setAttribute("download", `private_novels_backup_${new Date().toISOString().slice(0,10)}.json`);
       document.body.appendChild(downloadAnchor);
       downloadAnchor.click();
       downloadAnchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
       showToast("ดาวน์โหลดไฟล์สำรองข้อมูลสำเร็จ");
     }
 
@@ -2750,9 +2770,11 @@
         description: inc.description ? String(inc.description) : "",
         coverColor: inc.coverColor || "blue",
         createdAt: inc.createdAt || new Date().toISOString(),
-        lastReadChapter: Number(inc.lastReadChapter) || 0,
+        lastReadChapter: Math.max(0, Math.floor(Number(inc.lastReadChapter) || 0)),
         lastReadProgress: Number(inc.lastReadProgress) || 0,
-        bookmarks: Array.isArray(inc.bookmarks) ? inc.bookmarks : [],
+        bookmarks: Array.isArray(inc.bookmarks)
+          ? [...new Set(inc.bookmarks.map(Number).filter(b => Number.isInteger(b) && b >= 0))]
+          : [],
         lastReadAt: Number(inc.lastReadAt) || 0,
         chapters: inc.chapters.map(normalizeChapter).map((ch, idx) => ({
           title: ch.title || `ตอนที่ ${idx + 1}`,
@@ -2788,6 +2810,26 @@
       });
     }
 
+    // PIN settings from a backup file: keep only well-formed fields. Returns null (keep this
+    // device's setting) when the file has none, or a hashed PIN this page can't check (no
+    // WebCrypto), which would lock the app for good. A lock with no PIN is turned off rather
+    // than falling back to 0000.
+    function sanitizeImportedPin(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      const ps = { enabled: raw.enabled === true };
+      const isHex = v => typeof v === 'string' && /^[0-9a-f]+$/i.test(v);
+      if (isHex(raw.pinHash) && isHex(raw.pinSalt)) {
+        if (!canHashPin) return null;
+        ps.pinHash = raw.pinHash;
+        ps.pinSalt = raw.pinSalt;
+      } else if (/^\d{4}$/.test(String(raw.pin ?? ""))) {
+        ps.pin = String(raw.pin);
+      } else {
+        ps.enabled = false;
+      }
+      return ps;
+    }
+
     function importDatabase(event) {
       const file = event.target.files[0];
       if (!file) return;
@@ -2816,8 +2858,9 @@
               : isFullBackup;
             if (replace) {
               NOVELS = list.map(normalizeImportedNovel);
-              if (imported.pinSetting) {
-                PIN_SETTING = imported.pinSetting;
+              const importedPin = sanitizeImportedPin(imported.pinSetting);
+              if (importedPin) {
+                PIN_SETTING = importedPin;
                 migratePinIfNeeded();
               }
             } else {
