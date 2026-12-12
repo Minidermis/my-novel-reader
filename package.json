@@ -1,0 +1,11 @@
+{
+  "name": "my-novel-reader",
+  "private": true,
+  "description": "Static site; npm is only used to rebuild css/tailwind.css",
+  "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.js -i css/tailwind.input.css -o css/tailwind.css --minify"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}

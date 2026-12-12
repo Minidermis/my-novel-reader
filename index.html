@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Private Novel Reader - โปรแกรมอ่านนิยายส่วนตัว</title>
-  <!-- Tailwind CSS CDN for modern styled components -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tailwind CSS, prebuilt (see tailwind.config.js; rebuild with: npm install && npm run build:css) -->
+  <link rel="stylesheet" href="css/tailwind.css">
   <!-- Lucide Icons for clean icons -->
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" integrity="sha384-ieG+IKD0d/ZPXyCBTMVAbqsQdns8QGJR/e26WMw7M4fkaI/rHcS/YIoi+ah9WGge" crossorigin="anonymous"></script>
   <!-- Reader fonts 1-5, 7-9 (Google Fonts). Garuda is self-hosted in fonts/, Cordia New is local() only. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -915,14 +915,31 @@
     let CURRENT_COVER_COLOR = "blue";
 
     // Typography state
-    let READING_SETTINGS = {
+    const DEFAULT_READING_SETTINGS = Object.freeze({
       fontSize: 18,
       fontFamily: "sarabun", // one of READER_FONT_KEYS
       theme: "light",     // "light", "sepia", "dark", "midnight"
       width: "medium",    // "narrow", "medium", "wide"
       textAlign: "left",  // "left", "center", "right", "justify"
       lineHeight: 1.6     // 1.2 - 2.6 (unitless multiple of font size)
-    };
+    });
+    const FONT_SIZE_MIN = 12;
+    const FONT_SIZE_MAX = 32;
+    let READING_SETTINGS = { ...DEFAULT_READING_SETTINGS };
+
+    // Saved settings may come from older versions or be incomplete: fill gaps from the defaults
+    // and drop values that would break rendering.
+    function sanitizeReadingSettings(raw) {
+      const merged = { ...DEFAULT_READING_SETTINGS, ...((raw && typeof raw === 'object') ? raw : {}) };
+      const size = Number(merged.fontSize);
+      merged.fontSize = Number.isFinite(size)
+        ? Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, Math.round(size)))
+        : DEFAULT_READING_SETTINGS.fontSize;
+      if (!["light", "sepia", "dark", "midnight"].includes(merged.theme)) merged.theme = DEFAULT_READING_SETTINGS.theme;
+      if (!["narrow", "medium", "wide"].includes(merged.width)) merged.width = DEFAULT_READING_SETTINGS.width;
+      if (!["left", "center", "right", "justify"].includes(merged.textAlign)) merged.textAlign = DEFAULT_READING_SETTINGS.textAlign;
+      return merged;
+    }
     const LINE_HEIGHT_MIN = 1.2;
     const LINE_HEIGHT_MAX = 2.6;
     const LINE_HEIGHT_DEFAULT = 1.6;
@@ -1026,10 +1043,10 @@
 
         const storedSettings = localStorage.getItem('pnr_reading_settings');
         if (storedSettings) {
-          READING_SETTINGS = JSON.parse(storedSettings);
-          const fontKey = normalizeReaderFont(READING_SETTINGS.fontFamily);
-          if (fontKey !== READING_SETTINGS.fontFamily) {
-            READING_SETTINGS.fontFamily = fontKey;
+          const parsedSettings = JSON.parse(storedSettings);
+          READING_SETTINGS = sanitizeReadingSettings(parsedSettings);
+          READING_SETTINGS.fontFamily = normalizeReaderFont(READING_SETTINGS.fontFamily);
+          if (JSON.stringify(READING_SETTINGS) !== JSON.stringify(parsedSettings)) {
             localStorage.setItem('pnr_reading_settings', JSON.stringify(READING_SETTINGS));
           }
           // Apply active theme immediately
@@ -1186,7 +1203,12 @@
     }
 
     async function verifyPin(attempt) {
-      if (PIN_SETTING.pinHash && PIN_SETTING.pinSalt && canHashPin) {
+      if (PIN_SETTING.pinHash && PIN_SETTING.pinSalt) {
+        if (!canHashPin) {
+          // Can't check a hashed PIN here (no WebCrypto, e.g. plain http): never fall back to 0000
+          alert("ไม่สามารถตรวจรหัส PIN บนการเชื่อมต่อนี้ได้ กรุณาเปิดเว็บผ่าน https");
+          return false;
+        }
         return (await hashPin(attempt, PIN_SETTING.pinSalt)) === PIN_SETTING.pinHash;
       }
       return attempt === (PIN_SETTING.pin || DEFAULT_PIN);
@@ -1280,7 +1302,7 @@
         }
 
         const totalChapters = novel.chapters ? novel.chapters.length : 0;
-        const totalWords = novel.chapters ? novel.chapters.reduce((sum, ch) => sum + (ch.content ? ch.content.length : 0), 0) : 0;
+        const totalWords = novel.chapters ? novel.chapters.reduce((sum, ch) => sum + (ch.content ? chapterCharCount(ch.content) : 0), 0) : 0;
 
         const card = document.createElement('div');
         card.className = "rounded-2xl border transition-all hover:shadow-lg overflow-hidden flex flex-col cursor-pointer";
@@ -1325,7 +1347,7 @@
                 </button>
               </div>
 
-              <button onclick="openReader(${nIndex}, ${novel.lastReadChapter || 0})" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition">
+              <button onclick="openReader(${Number(nIndex)}, ${Math.max(0, Math.floor(Number(novel.lastReadChapter) || 0))})" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition">
                 <i data-lucide="book-open" class="w-4 h-4"></i>
                 <span>อ่านนิยาย</span>
               </button>
@@ -1336,7 +1358,7 @@
         // Add click listener for card body (but avoid trigger if clicking buttons)
         card.addEventListener('click', (e) => {
           if (!e.target.closest('button')) {
-            openReader(nIndex, novel.lastReadChapter || 0);
+            openReader(nIndex, Math.max(0, Math.floor(Number(novel.lastReadChapter) || 0)));
           }
         });
 
@@ -1450,8 +1472,16 @@
       return parent;
     }
 
+    // Same rules as appendMarkdownInline, but returns plain text (string-only, fast enough for
+    // counting whole libraries)
     function markdownInlineToPlain(text) {
-      return appendMarkdownInline(document.createElement('span'), String(text ?? "")).textContent;
+      const re = new RegExp(MD_INLINE_SOURCE, 'g');
+      return String(text ?? "").replace(re, (...m) => {
+        if (m[1] !== undefined) return m[1];
+        if (m[2] !== undefined) return m[2];
+        const inner = [m[3], m[4], m[5], m[6], m[7], m[8], m[9]].find(v => v !== undefined);
+        return markdownInlineToPlain(inner ?? "");
+      });
     }
 
     function parseMarkdownLine(line) {
@@ -1511,6 +1541,19 @@
         .join('\n');
     }
 
+    // Lines before the first chapter heading that are just the book's title ("# ชื่อเรื่อง"):
+    // returns the title text, or null when the preface has real content
+    function titleOnlyPreface(paragraphs) {
+      if (!paragraphs || paragraphs.length !== 1) return null;
+      const block = parseMarkdownLine(paragraphs[0]);
+      return block.type === 'heading' ? markdownInlineToPlain(block.text).trim() : null;
+    }
+
+    // Characters a reader actually sees (markdown symbols excluded); used for every count in the UI
+    function chapterCharCount(content) {
+      return markdownToPlainText(content).length;
+    }
+
     // A chapter-heading candidate line with markdown wrappers removed:
     // "# บทที่ 1", "## **ตอนที่ 2: เริ่มต้น**", "*Chapter 3*" -> plain heading text
     function cleanHeadingLine(line) {
@@ -1561,7 +1604,7 @@
         item.innerHTML = `
           <div class="flex flex-col space-y-0.5">
             <span class="font-bold text-sm text-gray-800 dark:text-gray-200">${escapeHtml(markdownInlineToPlain(ch.title))}</span>
-            <span class="text-[10px]" style="color: var(--text-muted)">${formatNumber(ch.content.length)} ตัวอักษร</span>
+            <span class="text-[10px]" style="color: var(--text-muted)">${formatNumber(chapterCharCount(ch.content))} ตัวอักษร</span>
           </div>
           <div class="flex items-center gap-1">
             <button onclick="openChapterEditor(${idx})" class="p-1.5 hover:bg-indigo-500/10 text-indigo-600 rounded-lg transition" title="แก้ไขเนื้อหาตอนนี้">
@@ -1655,6 +1698,9 @@
         const trimmed = line.trim();
         const heading = cleanHeadingLine(trimmed);
         if (trimmed !== "" && matchesKeyword(heading)) {
+          if (chapters.length === 0 && !currentTitle && titleOnlyPreface(currentParagraphs)) {
+            currentParagraphs = []; // "# ชื่อเรื่อง" above the first chapter: not a chapter of its own
+          }
           if (currentParagraphs.length > 0) {
             chapters.push({
               title: currentTitle || `ตอนที่ ${existingCount + chapters.length + 1}`,
@@ -1697,7 +1743,7 @@
       let totalChars = 0;
 
       chapters.forEach(ch => {
-        const len = ch.content.length;
+        const len = chapterCharCount(ch.content);
         totalChars += len;
         const row = document.createElement('div');
         row.className = "flex items-center justify-between py-1.5 px-2 gap-2";
@@ -1932,7 +1978,7 @@
                 parsedList.appendChild(head);
               }
               n.chapters.forEach(ch => {
-                const wordCount = ch.content.length;
+                const wordCount = chapterCharCount(ch.content);
                 totalWords += wordCount;
                 const row = document.createElement('div');
                 row.className = "flex justify-between py-2 px-3 hover:bg-black hover:bg-opacity-5 transition";
@@ -1955,16 +2001,6 @@
         }
       }
 
-      // Regex matching split keyword
-      let splitRegex;
-      if (splitMode === 'auto') {
-        splitRegex = /(?:บทที่|ตอนที่|Chapter|ตอน|บท)\s*\d+[\s\S]*?(?=\n|$)/i;
-      } else if (splitMode === '---') {
-        splitRegex = /---/g;
-      } else {
-        splitRegex = new RegExp(`(${splitMode}\\s*\\d+|${splitMode}\\s*\\w+)`, 'i');
-      }
-
       // Parsing content
       const lines = rawText.split('\n');
       let chapters = [];
@@ -1978,8 +2014,17 @@
         const trimmed = line.trim();
         const heading = cleanHeadingLine(trimmed);
         if (trimmed !== "" && matchesKeyword(heading)) {
+          // A preface that is only "# ชื่อเรื่อง" (typical .md file) is the novel title, not a chapter
+          const prefaceTitle = (chapters.length === 0 && currentChapterTitle === "บทนำ/เริ่มต้น")
+            ? titleOnlyPreface(currentChapterParagraphs)
+            : null;
+          if (prefaceTitle) {
+            const titleInput = document.getElementById('import-title');
+            if (!titleInput.value.trim()) titleInput.value = prefaceTitle;
+            currentChapterParagraphs = [];
+          }
           // If we had content in current chapter, save it first
-          if (currentChapterParagraphs.length > 0 || currentChapterTitle !== "บทนำ/เริ่มต้น") {
+          if (currentChapterParagraphs.length > 0 || (currentChapterTitle !== "บทนำ/เริ่มต้น" && !prefaceTitle)) {
             chapters.push({
               title: currentChapterTitle,
               content: currentChapterParagraphs.join('\n\n')
@@ -2017,7 +2062,7 @@
       parsedList.innerHTML = "";
 
       chapters.forEach((ch, idx) => {
-        const wordCount = ch.content.length;
+        const wordCount = chapterCharCount(ch.content);
         totalWords += wordCount;
 
         const row = document.createElement('div');
@@ -2148,7 +2193,7 @@
       appendMarkdownInline(titleMain, chapter.title);
 
       // Words count
-      const wordsCount = markdownToPlainText(chapter.content).length;
+      const wordsCount = chapterCharCount(chapter.content);
       document.getElementById('reader-words-count').innerText = `${formatNumber(wordsCount)} ตัวอักษร`;
       document.getElementById('reader-read-time').innerText = `~${Math.max(1, Math.round(wordsCount / 350))} นาที`;
 
@@ -2259,8 +2304,8 @@
     }
 
     function adjustFontSize(amount) {
-      let currentSize = READING_SETTINGS.fontSize;
-      currentSize = Math.max(12, Math.min(32, currentSize + amount));
+      let currentSize = Number(READING_SETTINGS.fontSize) || DEFAULT_READING_SETTINGS.fontSize;
+      currentSize = Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, currentSize + amount));
       READING_SETTINGS.fontSize = currentSize;
       
       applyReadingSettings();
@@ -2503,7 +2548,7 @@
         if (touchDuration < 280 && e.changedTouches.length === 1) {
           const moveY = Math.abs(e.changedTouches[0].clientY - touchStartY);
           if (moveY < 12) {
-            if (!e.target.closest('button') && !e.target.closest('input') && !e.target.closest('select')) {
+            if (!e.target.closest('button, input, select, a')) {
               const selection = window.getSelection();
               if (!selection || selection.toString().length === 0) {
                 toggleReaderHeader();
@@ -2515,7 +2560,7 @@
 
       viewport.addEventListener('click', (e) => {
         if (Date.now() - lastTouchEndAt < 800) return; // already handled by touchend
-        if (!e.target.closest('button') && !e.target.closest('input') && !e.target.closest('select')) {
+        if (!e.target.closest('button, input, select, a')) {
           const selection = window.getSelection();
           if (!selection || selection.toString().length === 0) {
             const currentScroll = viewport.scrollTop || window.scrollY || document.documentElement.scrollTop;
@@ -2610,7 +2655,7 @@
         item.innerHTML = `
           <div class="flex flex-col space-y-1">
             <span class="text-sm line-clamp-1">${escapeHtml(markdownInlineToPlain(ch.title))}</span>
-            <span class="text-[10px] opacity-75">${formatNumber(ch.content.length)} ตัวอักษร</span>
+            <span class="text-[10px] opacity-75">${formatNumber(chapterCharCount(ch.content))} ตัวอักษร</span>
           </div>
           ${isBookmarked ? '<i data-lucide="bookmark" class="w-4 h-4 text-amber-500 fill-amber-500"></i>' : ''}
         `;
@@ -2643,7 +2688,21 @@
       }
     }
 
+    function hasStoredPin() {
+      return !!((PIN_SETTING.pinHash && PIN_SETTING.pinSalt) || PIN_SETTING.pin);
+    }
+
     function togglePinLockStatus() {
+      // Turning the lock on without a PIN would silently lock the app with the default 0000:
+      // ask for a PIN first; saveNewPin() enables the lock once it is saved.
+      if (!PIN_SETTING.enabled && !hasStoredPin()) {
+        const inputsDiv = document.getElementById('pin-setting-inputs');
+        inputsDiv.classList.remove('hidden');
+        const input = document.getElementById('new-pin-1');
+        input.focus();
+        showToast("กรุณาตั้งรหัส PIN 4 หลัก แล้วกด 'บันทึก PIN' เพื่อเปิดระบบล็อค");
+        return;
+      }
       PIN_SETTING.enabled = !PIN_SETTING.enabled;
       saveToLocalStorage();
       renderSettings();
@@ -2792,6 +2851,9 @@
         }
         NOVELS = [];
         PIN_SETTING = { enabled: false };
+        READING_SETTINGS = { ...DEFAULT_READING_SETTINGS };
+        setBodyTheme(READING_SETTINGS.theme);
+        applyReadingSettings();
         saveToLocalStorage();
         navigateTo('dashboard');
         showToast("รีเซ็ตระบบกลับสู่สถานะเริ่มต้นแล้ว");
