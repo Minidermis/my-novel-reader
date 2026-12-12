@@ -2,7 +2,8 @@
  *  Rebuild after adding or changing Tailwind classes:  npm install && npm run build:css */
 module.exports = {
   content: ['./index.html'],
-  darkMode: 'media', // same as the Play CDN default the site used before
+  // dark: follows the app's own reading theme (class theme-* on <body>), not the OS setting
+  darkMode: ['variant', ['&:is(.theme-dark *)', '&:is(.theme-midnight *)']],
   theme: { extend: {} },
   plugins: [],
 };
