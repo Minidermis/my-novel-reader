@@ -678,6 +678,15 @@
               </div>
               <button onclick="toggleKeepAwake()" id="keep-awake-btn" role="switch" aria-checked="true" class="px-3 py-1 rounded-lg border text-[11px] font-semibold" style="border-color: var(--border-color)">เปิด</button>
             </div>
+
+            <!-- Scroll past the end of a chapter to open the next one -->
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <span class="block text-[10px] font-bold uppercase tracking-wider" style="color: var(--text-muted)">เลื่อนสุดตอนแล้วไปตอนถัดไป</span>
+                <span class="block text-[10px]" style="color: var(--text-muted)">เลื่อนต่อที่ท้ายตอนเพื่อเปิดตอนถัดไป</span>
+              </div>
+              <button onclick="toggleAutoNextChapter()" id="auto-next-btn" role="switch" aria-checked="true" class="px-3 py-1 rounded-lg border text-[11px] font-semibold" style="border-color: var(--border-color)">เปิด</button>
+            </div>
           </div>
 
           <!-- THE NOVEL CONTENT VIEWPORT -->
@@ -713,10 +722,21 @@
                 <i data-lucide="chevron-right" class="w-4 h-4"></i>
               </button>
             </div>
+            <!-- Room under the chapter buttons so the "keep scrolling" pill doesn't cover them -->
+            <div class="h-16" aria-hidden="true"></div>
 
           </div>
 
           <!-- Floating Smart Scroll Buttons (Go to Top / Bottom - Option 1) -->
+          <!-- "Keep scrolling for the next chapter" indicator at the end of a chapter -->
+          <div id="next-chapter-pull" class="fixed left-1/2 -translate-x-1/2 bottom-6 z-30 px-4 py-2 rounded-full shadow-lg border text-xs font-semibold flex items-center gap-2 whitespace-nowrap opacity-0 pointer-events-none transition-opacity duration-200" style="background-color: var(--bg-card); border-color: var(--border-color); color: var(--text-main);" aria-live="polite">
+            <i data-lucide="chevrons-down" class="w-4 h-4" style="color: var(--accent)"></i>
+            <span id="next-chapter-pull-text">เลื่อนต่อเพื่อไปตอนถัดไป</span>
+            <span class="w-12 h-1.5 rounded-full overflow-hidden" style="background-color: var(--border-color)">
+              <span id="next-chapter-pull-bar" class="block h-full rounded-full" style="width: 0%; background-color: var(--accent)"></span>
+            </span>
+          </div>
+
           <div id="reader-scroll-controls" class="fixed right-4 bottom-24 z-30 flex flex-col gap-2 transition-all duration-300 opacity-0 pointer-events-none">
             <button onclick="scrollToTop()" class="p-2.5 rounded-full shadow-md border backdrop-blur-md transition-all duration-200 active:scale-90 flex items-center justify-center hover:opacity-100" style="background-color: var(--bg-card); border-color: var(--border-color); color: var(--text-main);" title="ไปบนสุด">
               <i data-lucide="chevron-up" class="w-5 h-5"></i>
@@ -992,7 +1012,8 @@
       textAlign: "left",  // "left", "center", "right", "justify"
       lineHeight: 1.6,    // 1.2 - 2.6 (unitless multiple of font size)
       keepAwake: true,    // keep the screen on while the reader is open (Wake Lock API)
-      librarySort: "added" // "added", "newest", "recent", "title"
+      librarySort: "added", // "added", "newest", "recent", "title"
+      autoNextChapter: true // scrolling on past the end of a chapter opens the next one
     });
     const FONT_SIZE_MIN = 12;
     const FONT_SIZE_MAX = 32;
@@ -1011,6 +1032,7 @@
       if (!["left", "center", "right", "justify"].includes(merged.textAlign)) merged.textAlign = DEFAULT_READING_SETTINGS.textAlign;
       if (typeof merged.keepAwake !== 'boolean') merged.keepAwake = DEFAULT_READING_SETTINGS.keepAwake;
       if (!["added", "newest", "recent", "title"].includes(merged.librarySort)) merged.librarySort = DEFAULT_READING_SETTINGS.librarySort;
+      if (typeof merged.autoNextChapter !== 'boolean') merged.autoNextChapter = DEFAULT_READING_SETTINGS.autoNextChapter;
       return merged;
     }
     const LINE_HEIGHT_MIN = 1.2;
@@ -1096,6 +1118,7 @@
       document.getElementById('reader-content-viewport').addEventListener('scroll', trackReadingScrollProgress);
       window.addEventListener('scroll', trackReadingScrollProgress);
       setupReaderTapToggle();
+      setupPullToNextChapter();
     });
 
     // Offline support / installable app. Needs https (or localhost); file:// and plain http skip it.
@@ -2881,6 +2904,15 @@
         document.getElementById('keep-awake-note').classList.toggle('hidden', canWakeLock);
       }
 
+      // Auto next chapter toggle
+      const autoNextBtn = document.getElementById('auto-next-btn');
+      if (autoNextBtn) {
+        const on = READING_SETTINGS.autoNextChapter;
+        autoNextBtn.innerText = on ? "เปิด" : "ปิด";
+        autoNextBtn.setAttribute('aria-checked', String(on));
+        autoNextBtn.className = "px-3 py-1 rounded-lg border text-[11px] font-semibold" + (on ? " bg-blue-600 text-white" : "");
+      }
+
       // UI button width feedback
       const widthBtns = {
         narrow: document.getElementById('width-btn-narrow'),
@@ -3131,6 +3163,128 @@
       if (!failed && wantWakeLock() !== !!wakeLockSentinel) updateWakeLock();
     }
 
+    // --- SCROLL PAST THE END OF A CHAPTER -> NEXT CHAPTER ---
+    // Reaching the bottom only shows a hint; the reader has to keep pulling (touch) or scrolling
+    // (wheel) a bit further, so the last lines and the chapter buttons stay reachable.
+    const PULL_NEXT_TOUCH_PX = 110;   // finger travel past the bottom
+    const PULL_NEXT_WHEEL_PX = 420;   // wheel delta past the bottom
+    let pullGestureActive = false;
+
+    function hasNextChapter() {
+      const novel = NOVELS[ACTIVE_NOVEL_INDEX];
+      return !!novel && Array.isArray(novel.chapters) && ACTIVE_CHAPTER_INDEX < novel.chapters.length - 1;
+    }
+
+    function isAtChapterEnd() {
+      return window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
+    }
+
+    function readerOverlayOpen() {
+      return !document.getElementById('reader-settings-panel').classList.contains('hidden') ||
+        !document.getElementById('reader-search-panel').classList.contains('hidden') ||
+        !document.getElementById('toc-sidebar').classList.contains('translate-x-full') ||
+        !document.getElementById('pin-screen').classList.contains('hidden');
+    }
+
+    function canPullToNext() {
+      return READING_SETTINGS.autoNextChapter && isReaderOpen() && hasNextChapter() &&
+        !readerOverlayOpen() && !isRestoringScroll && isAtChapterEnd();
+    }
+
+    // progress: 0 = just reached the end (hint only), 1 = release to go; null = hide
+    function updateNextChapterPull(progress) {
+      const el = document.getElementById('next-chapter-pull');
+      if (!el) return;
+      const show = progress !== null && canPullToNext();
+      el.classList.toggle('opacity-0', !show);
+      el.classList.toggle('opacity-100', show);
+      if (!show) return;
+      const p = Math.max(0, Math.min(1, progress));
+      document.getElementById('next-chapter-pull-bar').style.width = `${Math.round(p * 100)}%`;
+      document.getElementById('next-chapter-pull-text').innerText = p >= 1
+        ? "ปล่อยเพื่อไปตอนถัดไป"
+        : "เลื่อนต่อเพื่อไปตอนถัดไป";
+    }
+
+    function goToNextChapterFromPull() {
+      updateNextChapterPull(null);
+      if (hasNextChapter()) navigateChapter('next');
+    }
+
+    function setupPullToNextChapter() {
+      // Touch: count how far the finger moves up after the page is already at the bottom
+      let pullStartY = null;
+      let pullDistance = 0;
+      window.addEventListener('touchstart', (e) => {
+        pullStartY = null;
+        pullDistance = 0;
+        pullGestureActive = false;
+        if (e.touches.length !== 1) return;
+        if (canPullToNext()) pullStartY = e.touches[0].clientY;
+      }, { passive: true });
+      window.addEventListener('touchmove', (e) => {
+        if (e.touches.length !== 1) return;
+        const y = e.touches[0].clientY;
+        if (pullStartY === null) {
+          // The page reached the bottom during this gesture: start counting from here
+          if (canPullToNext()) pullStartY = y;
+          return;
+        }
+        pullDistance = Math.max(0, pullStartY - y);
+        pullGestureActive = pullDistance > 0;
+        updateNextChapterPull(pullDistance / PULL_NEXT_TOUCH_PX);
+      }, { passive: true });
+      const endTouch = () => {
+        const go = pullStartY !== null && pullDistance >= PULL_NEXT_TOUCH_PX && canPullToNext();
+        pullStartY = null;
+        pullDistance = 0;
+        pullGestureActive = false;
+        if (go) {
+          goToNextChapterFromPull();
+        } else {
+          updateNextChapterPull(0);
+        }
+      };
+      window.addEventListener('touchend', endTouch, { passive: true });
+      window.addEventListener('touchcancel', endTouch, { passive: true });
+
+      // Mouse wheel / trackpad: keep scrolling down at the bottom
+      // Only a fresh wheel gesture counts: momentum from the scroll that reached the bottom
+      // (trackpad inertia) keeps firing events and must not flip the chapter by itself.
+      let wheelPull = 0;
+      let wheelResetTimer = null;
+      let lastWheelAt = 0;
+      window.addEventListener('wheel', (e) => {
+        const now = Date.now();
+        const gap = now - lastWheelAt;
+        lastWheelAt = now;
+        if (e.deltaY <= 0 || !canPullToNext()) {
+          wheelPull = 0;
+          return;
+        }
+        if (wheelPull === 0 && gap < 250) return; // still the gesture that scrolled to the end
+        // deltaMode 1 = lines, 2 = pages
+        const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
+        wheelPull += delta;
+        updateNextChapterPull(wheelPull / PULL_NEXT_WHEEL_PX);
+        clearTimeout(wheelResetTimer);
+        if (wheelPull >= PULL_NEXT_WHEEL_PX) {
+          wheelPull = 0;
+          goToNextChapterFromPull();
+          return;
+        }
+        wheelResetTimer = setTimeout(() => { wheelPull = 0; updateNextChapterPull(0); }, 700);
+      }, { passive: true });
+    }
+
+    function toggleAutoNextChapter() {
+      READING_SETTINGS.autoNextChapter = !READING_SETTINGS.autoNextChapter;
+      applyReadingSettings();
+      saveToLocalStorage();
+      updateNextChapterPull(READING_SETTINGS.autoNextChapter ? 0 : null);
+      showToast(READING_SETTINGS.autoNextChapter ? "เปิดเลื่อนสุดตอนแล้วไปตอนถัดไป" : "ปิดเลื่อนสุดตอนแล้วไปตอนถัดไป");
+    }
+
     function toggleKeepAwake() {
       if (!canWakeLock) return;
       READING_SETTINGS.keepAwake = !READING_SETTINGS.keepAwake;
@@ -3342,6 +3496,7 @@
       }
 
       handleSmartScroll(currentScroll, totalScrollHeight);
+      if (!pullGestureActive) updateNextChapterPull(0);
     }
 
     // --- TABLE OF CONTENTS (TOC) ---
