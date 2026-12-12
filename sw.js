@@ -2,7 +2,7 @@
 // - This site's own files: network first (so updates arrive right away), cache as the fallback.
 // - Pinned CDN files (lucide, Google Fonts): cache first, they don't change at the same URL.
 // Bump CACHE_VERSION when the list below changes; old caches are deleted on activate.
-const CACHE_VERSION = 'pnr-v1';
+const CACHE_VERSION = 'pnr-v2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -31,20 +31,29 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-async function networkFirst(request) {
+// Give the network this long before falling back to the cached copy (a weak or captive
+// connection can leave fetch() hanging far longer); the network answer still refreshes the cache.
+const NETWORK_TIMEOUT_MS = 4000;
+
+async function networkFirst(event) {
+  const request = event.request;
   const cache = await caches.open(CACHE_VERSION);
-  try {
-    const response = await fetch(request);
+  const network = fetch(request).then(response => {
     if (response.ok) cache.put(request, response.clone());
     return response;
+  });
+  event.waitUntil(network.catch(() => {})); // let the cache update finish in the background
+  let timer;
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), NETWORK_TIMEOUT_MS); });
+  try {
+    return await Promise.race([network, timeout]);
   } catch (err) {
-    const cached = await cache.match(request, { ignoreSearch: true });
+    const cached = (await cache.match(request, { ignoreSearch: true })) ||
+      (request.mode === 'navigate' ? await cache.match('./index.html') : undefined);
     if (cached) return cached;
-    if (request.mode === 'navigate') {
-      const shell = await cache.match('./index.html');
-      if (shell) return shell;
-    }
-    throw err;
+    return network; // nothing cached: keep waiting for the network (or fail with its error)
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -63,7 +72,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin === self.location.origin) {
-    event.respondWith(networkFirst(request));
+    event.respondWith(networkFirst(event));
   } else if (CDN_HOSTS.includes(url.hostname)) {
     event.respondWith(cacheFirst(request));
   }
