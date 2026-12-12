@@ -193,6 +193,11 @@
   <div class="app-container flex flex-col min-height-screen antialiased select-none md:select-text">
 
     <!-- PASSWORD / PIN SHIELD (Local Privacy Feature) -->
+    <!-- Covers the app until the library has loaded, so nothing can be added and then overwritten -->
+    <div id="app-loading" class="fixed inset-0 z-40 flex items-center justify-center" aria-busy="true">
+      <div id="app-loading-label" class="px-4 py-2 rounded-full border shadow text-sm font-semibold opacity-0 transition-opacity duration-300" style="background-color: var(--bg-card); border-color: var(--border-color); color: var(--text-muted);">กำลังโหลดคลังนิยาย…</div>
+    </div>
+
     <div id="pin-screen" class="fixed inset-0 bg-slate-900 text-white z-50 flex flex-col justify-center items-center px-6 hidden">
       <div class="max-w-md w-full text-center space-y-8">
         <div class="flex flex-col items-center">
@@ -1104,14 +1109,22 @@
     };
 
     // --- INIT APP ---
+    let LIBRARY_LOADING = null;
     window.addEventListener('DOMContentLoaded', () => {
       loadSettingsFromStorage();
+      LIBRARY_LOADING = loadNovelsFromStorage();
       initLucide();
       applyReadingSettings();
 
       // The PIN screen goes up before the library loads, so nothing private shows meanwhile
       if (PIN_SETTING.enabled) showPinScreen();
-      window.APP_READY = loadNovelsFromStorage().then(() => {
+      // Only show the "loading" label when loading is slow enough to notice
+      const loadingLabelTimer = setTimeout(() => {
+        document.getElementById('app-loading-label').classList.replace('opacity-0', 'opacity-100');
+      }, 300);
+      window.APP_READY = LIBRARY_LOADING.then(() => {
+        clearTimeout(loadingLabelTimer);
+        document.getElementById('app-loading').remove();
         if (!PIN_SETTING.enabled) {
           navigateTo('dashboard');
         } else if (document.getElementById('pin-screen').classList.contains('hidden')) {
@@ -1171,6 +1184,7 @@
     const NOVEL_DB_NAME = 'pnr';
     const NOVEL_DB_VERSION = 1;
     let NOVEL_DB = null;               // open IDBDatabase, or null while the localStorage fallback is in use
+    let NOVEL_DB_CLOSED = false;       // NOVEL_DB's connection was closed: reopen before the next write
     let NOVEL_STORAGE_BROKEN = false;  // library is in IndexedDB but it can't be opened: don't write anything
     let LIBRARY_LOADED = false;
     const NOVEL_SIGS = new Map();      // novel id -> signature of the copy in IndexedDB
@@ -1191,11 +1205,16 @@
         tx.onabort = () => reject(tx.error || new DOMException("Transaction aborted", "AbortError"));
       });
     }
-    function openNovelDb() {
+    // onLate(db) is called if open() succeeds only after the timeout already gave up on it.
+    function openNovelDb(timeoutMs = 5000, onLate = null) {
       return new Promise((resolve, reject) => {
         if (typeof indexedDB === 'undefined' || !indexedDB) return reject(new Error("IndexedDB is not available"));
         // Some browsers never answer open() in private mode; don't hang the app on it
-        const timer = setTimeout(() => reject(new Error("IndexedDB open timed out")), 5000);
+        let timedOut = false;
+        const timer = setTimeout(() => {
+          timedOut = true;
+          reject(new Error("IndexedDB open timed out"));
+        }, timeoutMs);
         let req;
         try {
           req = indexedDB.open(NOVEL_DB_NAME, NOVEL_DB_VERSION);
@@ -1211,7 +1230,14 @@
         req.onsuccess = () => {
           clearTimeout(timer);
           const db = req.result;
-          db.onversionchange = () => db.close(); // let a newer version of the app upgrade it
+          if (timedOut) {
+            if (onLate) onLate(db); else db.close();
+            return;
+          }
+          // Let a newer version of the app upgrade it; the next save reopens the connection
+          db.onversionchange = () => { db.close(); if (NOVEL_DB === db) NOVEL_DB_CLOSED = true; };
+          // The browser dropped the connection (WebKit does this to backgrounded apps)
+          db.onclose = () => { if (NOVEL_DB === db) NOVEL_DB_CLOSED = true; };
           resolve(db);
         };
         req.onerror = () => { clearTimeout(timer); reject(req.error); };
@@ -1292,24 +1318,86 @@
       return { order, all };
     }
 
+    // A novel saved by an older copy of the app that IndexedDB also has: true when it holds a
+    // chapter the IndexedDB copy doesn't (added or edited there), i.e. work that would be lost.
+    function hasChaptersMissingFrom(oldCopy, stored) {
+      const key = ch => (ch && typeof ch === 'object') ? String(ch.title) + '\u0000' + chapterContentSig(ch) : '';
+      const have = new Set((stored.chapters || []).map(key));
+      return oldCopy.chapters.some(ch => ch && typeof ch === 'object' && !have.has(key(ch)));
+    }
+
+    // Novels written to pnr_novels by an older copy of the app (e.g. a tab opened before the
+    // update, which still saves there). New novels are added; a novel IndexedDB already has is
+    // kept as a separate copy when it holds chapters IndexedDB doesn't, so nothing is lost.
+    function mergeOldLibraryCopy(raw) {
+      const byId = new Map(NOVELS.map(n => [n.id, n]));
+      let added = 0;
+      parseStoredNovels(raw).forEach(n => {
+        const stored = n.id ? byId.get(n.id) : null;
+        if (!stored) {
+          NOVELS.push(n);
+          added++;
+        } else if (hasChaptersMissingFrom(n, stored)) {
+          NOVELS.push({ ...n, id: null, title: `${n.title || 'ไม่มีชื่อ'} (จากแท็บเก่า)` });
+          added++;
+        }
+      });
+      ensureNovelIds();
+      return added;
+    }
+
+    async function readNovelsWithRetry() {
+      try {
+        return await readNovelsFromDb();
+      } catch (e) {
+        // Usually a dropped connection: reopen once and try again
+        console.warn("Reading the library failed, retrying:", e);
+        try { NOVEL_DB.close(); } catch (e2) { /* ignore */ }
+        NOVEL_DB = await openNovelDb();
+        return await readNovelsFromDb();
+      }
+    }
+
+    function offerReloadAfterLateOpen(db) {
+      db.close();
+      if (NOVEL_STORAGE_BROKEN && confirm("เปิดคลังนิยายได้แล้ว ต้องการโหลดแอปใหม่เพื่อแสดงนิยายไหม?")) location.reload();
+    }
+
     async function loadNovelsFromStorage() {
+      try {
+        await loadNovelsFromStorageInner();
+      } catch (e) {
+        console.error("Loading the library failed:", e);
+      } finally {
+        applyStoredProgress();
+        LIBRARY_LOADED = true;
+      }
+    }
+
+    async function loadNovelsFromStorageInner() {
       let raw = null;
+      let movedToIdb = false;
       try {
         raw = localStorage.getItem('pnr_novels');
+        movedToIdb = localStorage.getItem('pnr_storage') === 'idb';
       } catch (e) {
         console.error("Local Storage is disabled:", e);
       }
       try {
-        NOVEL_DB = await openNovelDb();
+        // A library already in IndexedDB is worth waiting longer for
+        NOVEL_DB = await openNovelDb(movedToIdb ? 15000 : 5000, offerReloadAfterLateOpen);
       } catch (e) {
         console.warn("IndexedDB unavailable, using localStorage for the library:", e);
         NOVEL_DB = null;
       }
 
+      let libraryInIdb = movedToIdb;
       if (NOVEL_DB) {
+        let migrating = false;
         try {
-          const { order, all } = await readNovelsFromDb();
+          const { order, all } = await readNovelsWithRetry();
           if (Array.isArray(order)) {
+            libraryInIdb = true;
             // Library already in IndexedDB: restore the saved order (unknown records go last)
             const byId = new Map(all.map(n => [n.id, n]));
             NOVELS = order.filter(id => byId.has(id)).map(id => byId.get(id));
@@ -1317,25 +1405,31 @@
             NOVELS = NOVELS.filter(n => n && typeof n === 'object' && Array.isArray(n.chapters));
             all.forEach(n => NOVEL_SIGS.set(n.id, novelSig(n)));
             STORED_ORDER = order.join('\n');
+            if (!movedToIdb) {
+              try { localStorage.setItem('pnr_storage', 'idb'); } catch (e) { /* ignore */ }
+            }
             if (raw) {
-              // Written by an older copy of the app (e.g. a tab opened before the update):
-              // keep any novel IndexedDB doesn't have, then drop the old key.
-              const known = new Set(NOVELS.map(n => n.id));
-              const extra = parseStoredNovels(raw).filter(n => !n.id || !known.has(n.id));
-              NOVELS.push(...extra);
-              ensureNovelIds();
-              if (extra.length === 0 || await persistNovels(true)) localStorage.removeItem('pnr_novels');
+              const added = mergeOldLibraryCopy(raw);
+              if (added === 0 || await persistNovels(true)) localStorage.removeItem('pnr_novels');
             }
           } else {
-            // First start with IndexedDB: move the library out of localStorage
+            // First start with IndexedDB: move the library out of localStorage.
+            // Records without an order (an earlier move that didn't finish) are kept too.
+            migrating = true;
             NOVELS = parseStoredNovels(raw);
             ensureNovelIds();
+            const inLocal = new Set(NOVELS.map(n => n.id));
+            all.forEach(n => {
+              NOVEL_SIGS.set(n.id, novelSig(n));
+              if (!inLocal.has(n.id) && n && Array.isArray(n.chapters)) NOVELS.push(n);
+            });
             if (!(await persistNovels(true))) throw new Error("could not write the library to IndexedDB");
             const check = await readNovelsFromDb();
             if (!Array.isArray(check.order) || check.all.length !== NOVELS.length) {
               throw new Error("library copy in IndexedDB is incomplete");
             }
             // The copy is complete: only now remove the old one
+            libraryInIdb = true;
             try {
               localStorage.setItem('pnr_storage', 'idb');
               localStorage.removeItem('pnr_novels');
@@ -1344,12 +1438,15 @@
             }
           }
         } catch (e) {
-          console.error("IndexedDB library failed, using localStorage instead:", e);
-          // Undo a half-done move so the next start tries again from the localStorage copy
-          try {
-            const tx = NOVEL_DB.transaction(['meta'], 'readwrite');
-            tx.objectStore('meta').delete('order');
-          } catch (e2) { /* ignore */ }
+          console.error("IndexedDB library failed:", e);
+          if (migrating && !libraryInIdb) {
+            // Undo a half-done move so the next start tries again from the localStorage copy.
+            // Never done for a library that already lives in IndexedDB.
+            try {
+              const tx = NOVEL_DB.transaction(['meta'], 'readwrite');
+              tx.objectStore('meta').delete('order');
+            } catch (e2) { /* ignore */ }
+          }
           NOVEL_DB = null;
           NOVEL_SIGS.clear();
           STORED_ORDER = null;
@@ -1357,16 +1454,12 @@
       }
 
       if (!NOVEL_DB) {
-        let movedToIdb = false;
-        try {
-          movedToIdb = localStorage.getItem('pnr_storage') === 'idb';
-        } catch (e) { /* ignore */ }
-        if (movedToIdb && !raw) {
-          // The library lives in IndexedDB but it can't be opened right now. Writing an empty
-          // library to localStorage would split the data, so stay read-only until a restart.
+        if (libraryInIdb) {
+          // The library lives in IndexedDB but it can't be read right now. Using (or writing)
+          // localStorage would split the data, so stay read-only until a restart.
           NOVEL_STORAGE_BROKEN = true;
           NOVELS = [];
-          alert("⚠️ เปิดคลังนิยายจากที่เก็บข้อมูลของเบราว์เซอร์ไม่สำเร็จ\n\nลองปิดแล้วเปิดแอปใหม่อีกครั้ง ระหว่างนี้แอปจะไม่บันทึกนิยาย เพื่อไม่ให้ข้อมูลเดิมถูกเขียนทับ");
+          alert("⚠️ เปิดคลังนิยายจากที่เก็บข้อมูลของเบราว์เซอร์ไม่สำเร็จ\n\nนิยายยังอยู่ในเครื่อง ลองปิดแล้วเปิดแอปใหม่อีกครั้ง ระหว่างนี้แอปจะไม่บันทึกนิยาย เพื่อไม่ให้ข้อมูลเดิมถูกเขียนทับ");
         } else {
           NOVELS = parseStoredNovels(raw);
           if (ensureNovelIds()) {
@@ -1378,13 +1471,38 @@
           }
         }
       }
-      applyStoredProgress();
-      LIBRARY_LOADED = true;
     }
 
     // Writes the novels that changed since the last write (and removes deleted ones) in one
     // IndexedDB transaction. Resolves to true on success.
-    function persistNovels(quiet = false) {
+    async function persistNovels(quiet = false) {
+      if (NOVEL_DB_CLOSED) await reopenNovelDb();
+      let result = await writeChangedNovels();
+      if (result !== true && !(result && result.name === 'QuotaExceededError')) {
+        // Usually a connection the browser dropped: reopen and try once more
+        console.warn("Saving novels failed, reopening the database:", result);
+        if (await reopenNovelDb()) result = await writeChangedNovels();
+      }
+      if (result === true) return true;
+      console.error("Failed to save novels:", result);
+      return quiet ? false : reportStorageFailure(result);
+    }
+
+    async function reopenNovelDb() {
+      try {
+        try { NOVEL_DB.close(); } catch (e) { /* ignore */ }
+        NOVEL_DB = await openNovelDb();
+        NOVEL_DB_CLOSED = false;
+        return true;
+      } catch (e) {
+        console.error("Reopening IndexedDB failed:", e);
+        return false;
+      }
+    }
+
+    // One transaction with every changed / removed novel and the order. Resolves to true, or to
+    // the error.
+    function writeChangedNovels() {
       const sigs = new Map();
       const changed = [];
       NOVELS.forEach(n => {
@@ -1405,7 +1523,7 @@
         removed.forEach(id => store.delete(id));
         tx.objectStore('meta').put(order, 'order');
       } catch (e) {
-        return Promise.resolve(quiet ? false : reportStorageFailure(e));
+        return Promise.resolve(e || new Error("transaction failed"));
       }
       return idbDone(tx).then(() => {
         changed.forEach(n => NOVEL_SIGS.set(n.id, sigs.get(n.id)));
@@ -1413,10 +1531,7 @@
         STORED_ORDER = orderKey;
         if (changed.length > 0) requestPersistentStorage();
         return true;
-      }, e => {
-        console.error("Failed to save novels:", e);
-        return quiet ? false : reportStorageFailure(e);
-      });
+      }, e => e || new Error("transaction failed"));
     }
 
     // Ask the browser not to clear the library when the device runs low on space.
@@ -1424,9 +1539,11 @@
     function requestPersistentStorage() {
       if (persistRequested || !navigator.storage || !navigator.storage.persist) return;
       persistRequested = true;
-      navigator.storage.persisted()
-        .then(already => already || navigator.storage.persist())
-        .catch(() => {});
+      try {
+        Promise.resolve(navigator.storage.persisted ? navigator.storage.persisted() : false)
+          .then(already => already || navigator.storage.persist())
+          .catch(() => {});
+      } catch (e) { /* not supported: nothing to do */ }
     }
 
     let storageWarningShown = false;
@@ -1491,8 +1608,10 @@
         return Promise.resolve(reportStorageFailure(new Error("library storage unavailable")));
       }
       if (!LIBRARY_LOADED) {
-        // Still loading: writing now would overwrite the stored library with an empty one
-        return Promise.resolve(saveSettingsToStorage());
+        // Still loading: writing now would overwrite the stored library with an empty one.
+        // Save once it has loaded (loading never rejects: it ends in a fallback mode).
+        if (!LIBRARY_LOADING) return Promise.resolve(saveSettingsToStorage());
+        return LIBRARY_LOADING.then(() => saveToLocalStorage());
       }
       ensureNovelIds();
       if (!NOVEL_DB) {
@@ -2413,13 +2532,15 @@
       });
 
       renderManageChaptersList();
-      const saved = await saveToLocalStorage();
+      const saving = saveToLocalStorage();
 
-      // Reset add-chapter fields
+      // Reset add-chapter fields now (not after the save), so a second tap can't add them again
       document.getElementById('new-chap-title').value = "";
       document.getElementById('new-chap-content').value = "";
       const previewContainer = document.getElementById('new-chap-preview-container');
       if (previewContainer) previewContainer.classList.add('hidden');
+
+      const saved = await saving;
 
       if (!saved) {
         // saveToLocalStorage already warned the user; don't claim success
@@ -2785,9 +2906,9 @@
       }
       TEMP_IMPORTED_NOVELS = null;
 
-      const saved = await saveToLocalStorage();
+      const saving = saveToLocalStorage();
 
-      // Reset Form fields
+      // Reset Form fields now (not after the save), so a second tap can't import it again
       document.getElementById('import-title').value = "";
       lastAutoImportTitle = "";
       document.getElementById('import-author').value = "";
@@ -2799,6 +2920,7 @@
 
       // Navigate back & Refresh
       navigateTo('dashboard');
+      const saved = await saving;
       if (saved) showToast(extraCount > 0
         ? `นำเข้านิยาย ${extraCount + 1} เรื่องเรียบร้อยแล้ว!`
         : `นำเข้านิยาย "${title}" เรียบร้อยแล้ว!`);
@@ -3534,7 +3656,13 @@
         }
       };
       window.addEventListener('touchend', endTouch, { passive: true });
-      window.addEventListener('touchcancel', endTouch, { passive: true });
+      // A cancelled touch (system gesture, browser takeover) is not a release: never navigate
+      window.addEventListener('touchcancel', () => {
+        pullStartY = null;
+        pullDistance = 0;
+        pullGestureActive = false;
+        updateNextChapterPull(0);
+      }, { passive: true });
 
       // Mouse wheel / trackpad: keep scrolling down at the bottom
       // Only a fresh wheel gesture counts: momentum from the scroll that reached the bottom
